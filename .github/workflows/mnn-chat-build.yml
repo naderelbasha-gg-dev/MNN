@@ -2,7 +2,7 @@ name: mnn-chat-build
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,3 +35,10 @@ jobs:
           name: mnn-chat-standard-debug
           path: apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk
           retention-days: 14
+      - name: Publish APK as a GitHub release (public download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk MNN-Chat-stock-debug.apk
+          sha256sum MNN-Chat-stock-debug.apk
+          gh release create "stock-debug-${{ github.run_number }}" MNN-Chat-stock-debug.apk --repo "${{ github.repository }}" --title "Stock MNN Chat debug build ${{ github.run_number }}" --notes "Unmodified upstream MNN Chat app, debug-signed, no model bundled."
