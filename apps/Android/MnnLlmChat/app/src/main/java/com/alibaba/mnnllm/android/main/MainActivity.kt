@@ -410,6 +410,9 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
         checkPrivacyPolicyAgreement()
         
         setContentView(R.layout.activity_main)
+        if (!androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(DeviceCheckActivity.PREF_DONE, false)) {
+            startActivity(Intent(this, DeviceCheckActivity::class.java))
+        }
         val toolbar = findViewById<Toolbar>(R.id.toolbar)
         setupAppBar()
         bottomNav = findViewById(R.id.bottom_navigation)
