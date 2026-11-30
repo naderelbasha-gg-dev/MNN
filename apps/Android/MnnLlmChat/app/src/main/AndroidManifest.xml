@@ -73,12 +73,7 @@
             android:name=".main.TermuxHelperActivity"
             android:exported="true"
             android:label="Termux helper"
-            android:theme="@style/AppTheme">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/AppTheme" />
         <activity
             android:name=".main.DeviceCheckActivity"
             android:exported="false"
@@ -99,14 +94,18 @@
             android:configChanges="orientation|screenSize" />
 
         <activity
-            android:name=".main.MainActivity"
-            android:configChanges="orientation|screenSize"
-            android:exported="true">
+            android:name=".main.CoreHomeActivity"
+            android:exported="true"
+            android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".main.MainActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="true" />
 
         <activity
             android:name=".mainsettings.MainSettingsActivity"
