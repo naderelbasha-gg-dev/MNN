@@ -20,7 +20,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.alibaba.mnnllm.android.api.openai.di.ServiceLocator
+import com.alibaba.mnnllm.api.openai.di.ServiceLocator
 import com.alibaba.mnnllm.android.llm.GenerateProgressListener
 import com.alibaba.mnnllm.android.modelist.ModelListManager
 import java.text.SimpleDateFormat
