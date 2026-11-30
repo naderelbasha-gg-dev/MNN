@@ -39,6 +39,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk MNN-Chat-stock-debug.apk
-          sha256sum MNN-Chat-stock-debug.apk
-          gh release create "stock-debug-${{ github.run_number }}" MNN-Chat-stock-debug.apk --repo "${{ github.repository }}" --title "Stock MNN Chat debug build ${{ github.run_number }}" --notes "Unmodified upstream MNN Chat app, debug-signed, no model bundled."
+          cp apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk app-gold-debug.apk
+          sha256sum app-gold-debug.apk
+          gh release create "gold-debug-${{ github.run_number }}" app-gold-debug.apk --repo "${{ github.repository }}" --title "Black and gold theme debug build ${{ github.run_number }}" --notes "MNN Chat with black and gold theme (color and theme resource files only, no code changes). Debug-signed, no model bundled, untested on a phone."
