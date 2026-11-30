@@ -57,7 +57,10 @@ object ApiServerConfig {
 
     /** * getbindIPaddress*/
     fun getIpAddress(context: Context): String {
-        return getPreferences(context).getString(KEY_IP_ADDRESS, DEFAULT_IP_ADDRESS) ?: DEFAULT_IP_ADDRESS
+        val stored = getPreferences(context).getString(KEY_IP_ADDRESS, DEFAULT_IP_ADDRESS) ?: DEFAULT_IP_ADDRESS
+        // Hardening: the API server may only listen on loopback. Any other value (for example
+        // 0.0.0.0 from the settings screen) is ignored and loopback is used instead.
+        return if (stored == "127.0.0.1" || stored == "::1") stored else DEFAULT_IP_ADDRESS
     }
 
     /** * getCORSenablestate*/
