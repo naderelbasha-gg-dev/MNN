@@ -41,3 +41,7 @@
 -dontwarn org.slf4j.**
 -dontwarn io.netty.**
 -dontwarn org.conscrypt.**
+# JVM-only classes referenced by ktor server code paths that never run on Android (R8 missing-class fix)
+-dontwarn java.lang.management.**
+-dontwarn com.sun.nio.file.**
+-dontwarn reactor.blockhound.**
