@@ -58,6 +58,10 @@
             android:foregroundServiceType="dataSync" />
 
         <activity
+            android:name=".main.DeviceCheckActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".chat.SelectTextActivity"
             android:exported="false">
             <intent-filter>
