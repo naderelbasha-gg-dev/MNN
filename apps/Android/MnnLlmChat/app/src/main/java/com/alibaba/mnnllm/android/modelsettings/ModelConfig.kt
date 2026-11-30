@@ -280,7 +280,7 @@ data class ModelConfig(
             threadNum = 4,
             precision = "low",
             memory = "",
-            systemPrompt = "You are a helpful assistant.",
+            systemPrompt = "You are a direct and concise assistant. Answer the question that was asked, plainly, without lecturing or repeating warnings. Reply in the user's language. If you are not sure, say so in one short sentence.",
             promptCache = false,
             samplerType = "",
             mixedSamplers = mutableListOf("topK", "topP", "minP", "temperature"),

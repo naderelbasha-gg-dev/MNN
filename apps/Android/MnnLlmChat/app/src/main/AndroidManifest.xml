@@ -75,6 +75,10 @@
             android:label="Termux helper"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.AddModelActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.DeviceCheckActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />

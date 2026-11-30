@@ -2,6 +2,7 @@ package com.alibaba.mnnllm.android.modelist
 
 import android.util.Log
 import com.alibaba.mls.api.ModelItem
+import com.alibaba.mls.api.ApplicationProvider
 import java.io.File
 
 object LocalModelsProvider {
@@ -24,6 +25,18 @@ object LocalModelsProvider {
             }
         } catch (e: Exception) {
             Log.e("LocalModelsProvider", "Failed to load models from /data/local/tmp/mnn_models/", e)
+        }
+        // Models the user added from inside the app (copied to app storage by AddModelActivity).
+        try {
+            val own = File(ApplicationProvider.get().filesDir, "own_models")
+            own.listFiles()?.forEach { modelDir ->
+                if (modelDir.isDirectory && File(modelDir, "config.json").exists()) {
+                    val modelPath = modelDir.absolutePath
+                    result.add(ModelItem.fromLocalModel("local/${modelPath}", modelPath))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("LocalModelsProvider", "Failed to load own models", e)
         }
         return result
     }
