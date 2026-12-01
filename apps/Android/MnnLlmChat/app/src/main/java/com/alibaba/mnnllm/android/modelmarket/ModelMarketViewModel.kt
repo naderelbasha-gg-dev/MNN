@@ -191,7 +191,12 @@ class ModelMarketViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun startDownload(item: ModelMarketItem) {
-        downloadManager.startDownload(item.modelId)
+        android.widget.Toast.makeText(getApplication<Application>(), "Download requested: " + item.modelId, android.widget.Toast.LENGTH_SHORT).show()
+        try {
+            downloadManager.startDownload(item.modelId)
+        } catch (t: Throwable) {
+            android.widget.Toast.makeText(getApplication<Application>(), "Download could not start: " + (t.message ?: t.toString()).take(300), android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     fun pauseDownload(item: ModelMarketItem) {
@@ -292,6 +297,7 @@ class ModelMarketViewModel(application: Application) : AndroidViewModel(applicat
     override fun onDownloadFailed(modelId: String, e: Exception) {
         Log.d(TAG, "[onDownloadFailed] Received for modelId: $modelId, error: ${e.message}")
         mainHandler.post {
+            android.widget.Toast.makeText(getApplication<Application>(), "Download failed: " + (e.message ?: e.toString()).take(300), android.widget.Toast.LENGTH_LONG).show()
             val wrapper = allModels.find { it.modelMarketItem.modelId == modelId }
             if (wrapper != null) {
                 Log.d(TAG, "[onDownloadFailed] Found wrapper for $modelId. Updating info.")
