@@ -51,8 +51,11 @@ class RadarActivity : AppCompatActivity() {
     }
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
+            val fname = runCatching {
+                contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: "unknown file"
             val s = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().take(200_000).toByteArray().toString(Charsets.UTF_8) } }.getOrNull()
-            if (s != null) importJson(s) else note.text = "Could not read that file."
+            if (s != null) importJson(s, "file import", "file: $fname (${uri.authority ?: "?"})") else note.text = "Could not read that file."
         }
     }
 
@@ -85,7 +88,11 @@ class RadarActivity : AppCompatActivity() {
         btn("Wi-Fi: networks this phone can see", true) { startWifi() }
         btn("Import findings (paste)", false) { pasteDialog() }
         btn("Import findings (file)", false) { pickFile.launch("*/*") }
-        btn("Clear", false) { results.clear(); refresh(); note.text = "Cleared." }
+        btn("Clear", false) {
+            RadarLog.add(this, "view cleared by the user", "this screen", "", results.size, emptyList(), "")
+            results.clear(); refresh(); note.text = "Cleared."
+        }
+        btn("Radar activity (what was shown)", false) { startActivity(android.content.Intent(this, RadarLogActivity::class.java)) }
         list = LinearLayout(this); list.orientation = LinearLayout.VERTICAL
         root.addView(list)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
@@ -132,6 +139,8 @@ class RadarActivity : AppCompatActivity() {
             }
             note.text = if (found.isEmpty()) "No networks returned. Android may be throttling scans, or location is switched off. Try again in a minute."
             else "${found.size} networks from the phone's own scan list. Risk here is only the encryption type, not a security test of anything."
+            RadarLog.add(this, "Wi-Fi scan of this phone", "phone's own scan list", "", found.size,
+                found.map { ((it.SSID ?: "").ifBlank { "(hidden network)" }) }, RadarLog.shortHash(found.joinToString { it.BSSID ?: "" }))
             refresh()
         } catch (e: SecurityException) {
             note.text = "Permission refused."
@@ -144,20 +153,25 @@ class RadarActivity : AppCompatActivity() {
         val e = EditText(this); e.hint = "[{\"label\":\"x\",\"kind\":\"site\",\"risk\":70,\"detail\":\"...\"}]"
         e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; e.minLines = 4
         AlertDialog.Builder(this).setTitle("Paste findings (JSON list)").setView(e)
-            .setPositiveButton("Show") { _, _ -> importJson(e.text.toString()) }.setNegativeButton("Cancel", null).show()
+            .setPositiveButton("Show") { _, _ -> importJson(e.text.toString(), "paste", "pasted by the user on this screen") }.setNegativeButton("Cancel", null).show()
     }
 
-    private fun importJson(s: String) {
+    private fun importJson(s: String, how: String, origin: String) {
         try {
             val a = JSONArray(s.trim())
             var n = 0
+            val titles = mutableListOf<String>()
+            val claimed = linkedSetOf<String>()
             for (i in 0 until min(a.length(), 300)) {
                 val o = a.getJSONObject(i)
                 results.add(RadarResult(o.optString("label", "?").take(60), o.optString("kind", "finding").take(20),
                     o.optInt("risk", 50).coerceIn(0, 100), o.optString("detail", "").take(300)))
+                titles.add(o.optString("label", "?"))
+                o.optString("source", "").takeIf { it.isNotBlank() }?.let { claimed.add(it) }
                 n++
             }
             note.text = "Imported $n findings. They are shown as given, not verified."
+            RadarLog.add(this, how, origin, claimed.joinToString(", "), n, titles, RadarLog.shortHash(s))
             refresh()
         } catch (e: Exception) {
             note.text = "That is not a JSON list of {label, kind, risk, detail}."

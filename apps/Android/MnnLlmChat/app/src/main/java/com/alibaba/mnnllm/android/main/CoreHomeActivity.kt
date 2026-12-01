@@ -58,6 +58,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Chat", true) { startActivity(Intent(this, MainActivity::class.java)) }
         btn("Termux helper", false) { startActivity(Intent(this, TermuxHelperActivity::class.java)) }
         btn("Radar", false) { startActivity(Intent(this, RadarActivity::class.java)) }
+        btn("Leak check", false) { startActivity(Intent(this, LeakCheckActivity::class.java)) }
         btn("Cloud provider", false) { startActivity(Intent(this, CloudPickerActivity::class.java)) }
         btn("Add your own model", false) { startActivity(Intent(this, AddModelActivity::class.java)) }
         btn("Device check", false) { startActivity(Intent(this, DeviceCheckActivity::class.java)) }

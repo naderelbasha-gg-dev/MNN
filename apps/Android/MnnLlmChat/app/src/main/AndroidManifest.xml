@@ -84,6 +84,14 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.RadarLogActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".main.LeakCheckActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.AddModelActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
