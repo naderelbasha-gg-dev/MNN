@@ -92,6 +92,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.TermuxNeedsActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.LeakCheckActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />

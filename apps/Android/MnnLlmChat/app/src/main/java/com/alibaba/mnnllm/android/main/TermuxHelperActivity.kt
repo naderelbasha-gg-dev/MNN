@@ -104,6 +104,13 @@ class TermuxHelperActivity : AppCompatActivity() {
         cards.orientation = LinearLayout.VERTICAL
         root.addView(cards)
 
+        val needsBtn = Button(this)
+        needsBtn.text = "Needs list (optional tools)"
+        needsBtn.setTextColor(gold)
+        needsBtn.setBackgroundColor(panel)
+        needsBtn.setOnClickListener { startActivity(Intent(this, TermuxNeedsActivity::class.java)) }
+        root.addView(needsBtn)
+
         val logBtn = Button(this)
         logBtn.text = "Show audit log"
         logBtn.setTextColor(gold)
