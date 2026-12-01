@@ -88,6 +88,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.PageReaderActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.LeakCheckActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
