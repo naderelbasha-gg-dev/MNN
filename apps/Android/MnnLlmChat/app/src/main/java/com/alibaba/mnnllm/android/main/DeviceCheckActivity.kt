@@ -104,6 +104,30 @@ class DeviceCheckActivity : AppCompatActivity() {
                 download.text = "Could not start: ${e.message}. Try the Models tab."
             }
         }
+        // Extra: the all-round brain (text + images). Added on top; the buttons above stay as they were.
+        val vlName = "Qwen3-VL-4B-Instruct-MNN"
+        val vlBytes = 2958468736L
+        val vlFits = ramGb >= 7.0 && freeBytes > (vlBytes * 1.3).toLong()
+        tv("All-round brain: $vlName", 18f, gold, true)
+        tv("Download size: %.2f GB. Reads images and text, handles code and many languages including Arabic. It is a 4-billion-parameter model squeezed to 4 bits, so it is clearly weaker than big cloud models, and replies on a phone are slow (a few words per second is normal). It needs about 7 GB or more of RAM.".format(vlBytes / 1073741824.0), 14f, Color.parseColor("#CFC6A8"))
+        val vl = Button(this)
+        vl.text = if (vlFits) "Download $vlName" else "Not enough RAM or storage for $vlName"
+        vl.isEnabled = vlFits
+        vl.setTextColor(Color.BLACK)
+        vl.setBackgroundColor(gold)
+        vl.setOnClickListener {
+            vl.isEnabled = false
+            val provider = MainSettings.getDownloadProviderString(this)
+            val repo = if (provider == "HuggingFace") "taobao-mnn/$vlName" else "MNN/$vlName"
+            try {
+                ModelDownloadManager.getInstance(this).startDownload("$provider/$repo")
+                markDone()
+                vl.text = "Download started. Progress is in the Models tab."
+            } catch (e: Exception) {
+                vl.isEnabled = true
+                vl.text = "Could not start: ${e.message}. Try the Models tab."
+            }
+        }
         val skip = Button(this)
         skip.text = "Skip, I will choose a model myself"
         skip.setTextColor(gold)
@@ -117,6 +141,7 @@ class DeviceCheckActivity : AppCompatActivity() {
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp.topMargin = pad
         root.addView(download, lp)
+        root.addView(vl, lp)
         root.addView(skip, lp)
         root.addView(close, lp)
 
