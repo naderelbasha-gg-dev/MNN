@@ -149,6 +149,11 @@ class HfModelDownloader(override var callback: ModelRepoDownloadCallback?,
                 downloadHfRepo(repoInfo)
             } catch (e: FileDownloadException) {
                 callback?.onDownloadFailed(modelId, e)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Download failed for $modelId", e)
+                callback?.onDownloadFailed(modelId, FileDownloadException("Download failed: " + e.javaClass.simpleName + ": " + (e.message ?: "")))
             }
         }
     }
