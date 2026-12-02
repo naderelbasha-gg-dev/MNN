@@ -257,7 +257,14 @@ class TermuxHelperActivity : AppCompatActivity() {
             run.setBackgroundColor(if (blocked) Color.GRAY else gold)
             run.isEnabled = !blocked
             run.setOnClickListener { runInTermux(cmd) }
+            val here = Button(this)
+            here.text = "Run here, show output"
+            here.setTextColor(gold)
+            here.setBackgroundColor(Color.BLACK)
+            here.isEnabled = !blocked
+            here.setOnClickListener { runInTermux(cmd, true) }
             row.addView(copy, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(here, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(run, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             card.addView(row)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -286,7 +293,7 @@ class TermuxHelperActivity : AppCompatActivity() {
         cards.addView(t)
     }
 
-    private fun runInTermux(cmd: String) {
+    private fun runInTermux(cmd: String, here: Boolean = false) {
         if (isBlocked(cmd)) { audit(cmd, "blocked"); return }
         val perm = "com.termux.permission.RUN_COMMAND"
         if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
@@ -301,11 +308,18 @@ class TermuxHelperActivity : AppCompatActivity() {
             intent.putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
             intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", cmd))
             intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
-            intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+            intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", here)
             intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+            if (here) {
+                val ri = Intent(this, TermuxResultReceiver::class.java)
+                val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (android.os.Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+                intent.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", android.app.PendingIntent.getBroadcast(this, 7, ri, flags))
+                TermuxResultReceiver.listener = { t -> runOnUiThread { status.text = "Output from Termux:\n" + t } }
+            }
             startService(intent)
-            audit(cmd, "sent to Termux")
-            status.text = "Sent to Termux. Open Termux to see the output."
+            audit(cmd, if (here) "sent to Termux, output returned here" else "sent to Termux")
+            status.text = if (here) "Sent to Termux. Waiting for the output here..." else "Sent to Termux. Open Termux to see the output."
         } catch (e: Throwable) {
             audit(cmd, "failed: " + (e.message ?: e.javaClass.simpleName))
             status.text = "Could not run: " + (e.message ?: e.javaClass.simpleName) +

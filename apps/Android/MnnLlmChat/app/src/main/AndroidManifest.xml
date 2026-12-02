@@ -115,6 +115,9 @@
             android:name=".main.DeviceCheckActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
+        <receiver
+            android:name=".main.TermuxResultReceiver"
+            android:exported="false" />
         <activity
             android:name=".main.BrainSetupActivity"
             android:exported="false"
