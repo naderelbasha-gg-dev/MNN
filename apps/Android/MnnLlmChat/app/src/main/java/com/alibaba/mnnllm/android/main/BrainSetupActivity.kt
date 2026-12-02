@@ -14,6 +14,7 @@ import com.alibaba.mls.api.download.DownloadState
 import com.alibaba.mls.api.download.ModelDownloadManager
 import com.alibaba.mnnllm.android.chat.ChatRouter
 import com.alibaba.mnnllm.android.mainsettings.MainSettings
+import com.alibaba.mls.api.source.ModelSources
 
 /**
  * One flow for the on-phone brain: pick it, tap Download (nothing downloads before that tap), watch progress,
@@ -37,6 +38,7 @@ class BrainSetupActivity : AppCompatActivity() {
     private lateinit var start: Button
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
+    private var holdUntil = 0L
 
     private fun modelId(): String {
         val provider = MainSettings.getDownloadProviderString(this)
@@ -46,7 +48,7 @@ class BrainSetupActivity : AppCompatActivity() {
 
     private val tick = object : Runnable {
         override fun run() {
-            refresh()
+            if (!(System.currentTimeMillis() < holdUntil && !started)) refresh()
             handler.postDelayed(this, 1000)
         }
     }
@@ -83,6 +85,9 @@ class BrainSetupActivity : AppCompatActivity() {
         status = tv("", 14f, txt)
         go = btn("Download", true) { startDownload() }
         start = btn("Start chatting with it", true) { startChat() }
+        btn("Download source: Hugging Face", false) { MainSettings.setDownloadProvider(this, ModelSources.sourceHuffingFace); status.text = "Source set to Hugging Face. Tap Download."; holdUntil = System.currentTimeMillis() + 20000 }
+        btn("Download source: ModelScope", false) { MainSettings.setDownloadProvider(this, ModelSources.sourceModelScope); status.text = "Source set to ModelScope. Tap Download."; holdUntil = System.currentTimeMillis() + 20000 }
+        btn("Test connection", false) { testConnection() }
         btn("Pause download", false) { runCatching { ModelDownloadManager.getInstance(this).pauseDownload(modelId()) } }
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
         refresh()
@@ -109,6 +114,33 @@ class BrainSetupActivity : AppCompatActivity() {
         } catch (e: Exception) {
             status.text = "Could not open the chat: ${e.javaClass.simpleName}: ${e.message}"
         }
+    }
+
+    private fun testConnection() {
+        holdUntil = System.currentTimeMillis() + 60000
+        status.text = "Testing the connection (up to 10 seconds each)..."
+        val targets = listOf(
+            "Hugging Face" to "https://huggingface.co/taobao-mnn/Qwen3-1.7B-MNN/resolve/main/config.json",
+            "ModelScope" to "https://modelscope.cn/api/v1/models/MNN/Qwen3-1.7B-MNN",
+            "Model list" to "https://meta.alicdn.com/data/mnn/apis/model_market.json"
+        )
+        Thread {
+            val sb = StringBuilder("Source now: ${MainSettings.getDownloadProviderString(this)}\n")
+            for ((n, u) in targets) {
+                val t0 = System.currentTimeMillis()
+                val r = try {
+                    val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 10000; c.readTimeout = 10000; c.instanceFollowRedirects = true
+                    c.setRequestProperty("User-Agent", "GG-Android")
+                    val code = c.responseCode; c.disconnect()
+                    if (code in 200..299) "OK" else "HTTP $code"
+                } catch (e: Exception) { "FAILED " + e.javaClass.simpleName + ": " + (e.message ?: "") }
+                sb.append("$n: $r (${System.currentTimeMillis() - t0} ms)\n")
+            }
+            val free = filesDir.usableSpace / 1073741824.0
+            sb.append("Free storage: %.1f GB".format(free))
+            runOnUiThread { status.text = sb.toString() }
+        }.start()
     }
 
     private fun mb(b: Long) = "%.0f MB".format(b / 1048576.0)
