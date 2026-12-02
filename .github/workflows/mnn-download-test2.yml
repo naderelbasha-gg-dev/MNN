@@ -1,0 +1,98 @@
+name: mnn-download-test2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Get the latest published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "${{ github.repository }}" --pattern '*.apk' --output app.apk
+          ls -l app.apk
+      - name: Strip arm64 native libs and re-sign (emulator is x86_64)
+        run: |
+          zip -q -d app.apk 'lib/*' 'META-INF/*' || true
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias a -dname CN=t -keyalg RSA -keysize 2048 -validity 10000
+          $BT/zipalign -f 4 app.apk aligned.apk
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out app.apk aligned.apk
+          ls -l app.apk
+      - name: Write test scripts
+        run: |
+          cat > ui.py <<'PYEOF'
+          import subprocess, sys, re, xml.etree.ElementTree as ET
+          def dump():
+              subprocess.run(["adb","shell","uiautomator","dump","/sdcard/u.xml"],capture_output=True)
+              subprocess.run(["adb","pull","/sdcard/u.xml","/tmp/u.xml"],capture_output=True)
+              try: return ET.parse("/tmp/u.xml").getroot()
+              except Exception as e: print("dump failed",e); return None
+          def nodes(root):
+              for n in root.iter("node"):
+                  b=re.findall(r"\d+",n.get("bounds","")); 
+                  if len(b)==4: yield n,[int(x) for x in b]
+          def show():
+              r=dump()
+              if r is None: return
+              print("---- SCREEN ----")
+              for n,b in nodes(r):
+                  t=(n.get("text") or "").strip(); c=(n.get("content-desc") or "").strip(); i=n.get("resource-id","").split("/")[-1]
+                  if t or c: print("  [%s] text=%r desc=%r id=%s clickable=%s %s"%(n.get("class","").split(".")[-1],t,c,i,n.get("clickable"),b))
+          def tap(rx):
+              r=dump()
+              if r is None: return False
+              for n,b in nodes(r):
+                  s=(n.get("text") or "")+" "+(n.get("content-desc") or "")
+                  if re.search(rx,s,re.I):
+                      x=(b[0]+b[2])//2; y=(b[1]+b[3])//2
+                      print("TAP %r at %d,%d"%(s.strip(),x,y)); subprocess.run(["adb","shell","input","tap",str(x),str(y)]); return True
+              print("NO MATCH for",rx); return False
+          if sys.argv[1]=="show": show()
+          elif sys.argv[1]=="tap": tap(sys.argv[2])
+          PYEOF
+          cat > t.sh <<'SHEOF'
+          #!/bin/bash
+          cd "$GITHUB_WORKSPACE"
+          adb install -r -g app.apk 2>&1 | tail -2
+          PKG=$(adb shell pm list packages | grep -i mnn | head -1 | cut -d: -f2 | tr -d '\r'); echo "PKG=$PKG"
+          adb shell getprop ro.product.cpu.abilist
+          adb logcat -c
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          sleep 20; python3 ui.py show
+          adb shell screencap -p /sdcard/s1.png; adb pull /sdcard/s1.png s1.png
+          python3 ui.py tap "^Chat$|Chat" ; sleep 8; python3 ui.py show
+          adb shell screencap -p /sdcard/s2.png; adb pull /sdcard/s2.png s2.png
+          python3 ui.py tap "market|models" ; sleep 8; python3 ui.py show
+          adb shell screencap -p /sdcard/s3.png; adb pull /sdcard/s3.png s3.png
+          python3 ui.py tap "download" ; sleep 30; python3 ui.py show
+          adb shell screencap -p /sdcard/s4.png; adb pull /sdcard/s4.png s4.png
+          echo "==== LOGCAT (filtered) ===="
+          adb logcat -d | grep -i -E "Download|ModelDownload|HfApi|ModelScope|AndroidRuntime|FATAL|UnknownHost|SSL|cleartext|Toast|ForegroundService" | tail -150
+          echo "==== CRASH CHECK ===="; adb logcat -d | grep -i -E "FATAL EXCEPTION" -A15 | head -60
+          SHEOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash t.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: "*.png"
