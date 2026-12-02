@@ -94,6 +94,12 @@ class LeakCheckActivity : AppCompatActivity() {
         }
     }
 
+    /** Post one result to the shared Radar layer. The email address itself is never posted or logged. */
+    private fun feed(label: String, risk: Int, detail: String) {
+        RadarFeed.replace(this, "leak check", listOf(RadarResult(label, "leak", risk, detail)))
+        RadarLog.add(this, "Leak check result", "Leak Check screen", "XposedOrNot", 1, listOf(label), RadarLog.shortHash(label + detail))
+    }
+
     private fun describe(code: Int, body: String): String {
         if (code == 429) return "Rate limit reached (free service). Wait and try again later."
         val o = runCatching { JSONObject(body) }.getOrNull()
@@ -108,10 +114,11 @@ class LeakCheckActivity : AppCompatActivity() {
             }
         }
         if (names.isNotEmpty()) {
+            feed("Email in ${names.size} breaches", (35 + names.size * 5).coerceAtMost(95), names.take(8).joinToString(", "))
             return "Found in ${names.size} known breaches:\n" + names.take(200).joinToString(", ") +
                 "\n\nThis is a list of breach names. Consider changing the password on those services and turning on two-step login."
         }
-        if (o.has("Error") || code == 404) return "Not found in XposedOrNot's list of known breaches. This does not prove it was never leaked."
+        if (o.has("Error") || code == 404) { feed("Email: no breach listed", 5, "Not in XposedOrNot list. Does not prove it was never leaked."); return "Not found in XposedOrNot's list of known breaches. This does not prove it was never leaked." }
         return "No breaches listed for this address (HTTP $code)."
     }
 }
