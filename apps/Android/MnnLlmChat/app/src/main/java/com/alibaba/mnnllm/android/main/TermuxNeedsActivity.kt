@@ -59,6 +59,12 @@ class TermuxNeedsActivity : AppCompatActivity() {
         Need("strix", "Strix (info only, runs on a PC)", "Open-source AI security tester (Apache-2.0). Use it only on apps and systems you own. It needs Docker and an LLM (your own API key or a local model), so it does not run in Termux on a phone. On your own PC the docs say: pipx install strix-agent, then strix --target ./your-app. Source: https://docs.strix.ai/quickstart",
             "",
             "Nothing runs from this app. Docker and an LLM are required, and an API key you pay for may be needed. Scanning anything that is not yours is illegal."),
+        Need("cai", "CAI, Cybersecurity AI (info only, run on a PC)", "Open-source AI security framework by Alias Robotics (PyPI: cai-framework, MIT plus a proprietary edition; free for research). Use it only on systems you own. It needs an LLM (your own API key or a local model) and is built for a PC, not Termux on a phone. Not installed or tested by this app. Source: https://pypi.org/project/cai-framework/",
+            "",
+            "Needs a model or paid API key of your own. Scanning anything that is not yours is illegal. Commercial use needs their license."),
+        Need("openai-agents", "OpenAI Agents SDK (info only)", "OpenAI's open-source Python library for building agents (PyPI: openai-agents; CAI is built on it). The library is free, but its normal use calls OpenAI's paid API with your own key. In Termux you can try: pip install openai-agents. Not tested here. Source: https://github.com/openai/openai-agents-python",
+            "",
+            "Calls cost money on your own OpenAI account. This app never spends and never stores a key for it."),
         Need("artex", "ARTEX (info only, not installable)", "An AI hacking tool the FBI warned about in a public alert. The developer removed the repository, and it needs outside LLMs. This app does not install it and will not run it. Reading: https://www.ic3.gov/CSA/2026/261113.Pdf",
             "",
             "Used in real attacks according to the FBI. Not offered here.")
