@@ -31,6 +31,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import android.graphics.RectF
 import android.view.MotionEvent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Path
+import android.graphics.DashPathEffect
+import java.io.File
 
 /** One typed result shown on the radar. risk 0..100: higher risk sits nearer the centre. */
 data class RadarResult(val label: String, val kind: String, val risk: Int, val detail: String, val source: String = "")
@@ -63,6 +68,22 @@ class RadarActivity : AppCompatActivity() {
         }
     }
 
+    private val pickLogo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bm != null) {
+                    val sc = 256f / maxOf(bm.width, bm.height)
+                    val small = if (sc < 1f) Bitmap.createScaledBitmap(bm, (bm.width * sc).toInt().coerceAtLeast(1), (bm.height * sc).toInt().coerceAtLeast(1), true) else bm
+                    File(filesDir, "radar_logo.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    true
+                } else false
+            }.getOrDefault(false)
+            if (ok) { radar.loadLogo(); note.text = "Logo set. It stays on this phone." } else note.text = "Could not read that image."
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
@@ -88,6 +109,7 @@ class RadarActivity : AppCompatActivity() {
         tv("Shows results. It does not run anything. Points nearer the front, bigger and brighter mean higher risk.", 13f, dim)
         radar = RadarView(this)
         root.addView(radar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (320 * d).toInt()))
+        tv("Legend:  green = Safe (0-34)   amber = Medium (35-59)   red = High (60-100)", 12f, dim)
         detail = tv("Tap a point on the sphere to see what it is.", 13f, txt)
         radar.onPick = { r -> detail.text = if (r == null) "Tap a point on the sphere to see what it is." else "${r.label}\nrisk ${r.risk}  [${r.kind}${if (r.source.isNotEmpty()) " / " + r.source else ""}]\n${r.detail}" }
         note = tv("", 13f, dim)
@@ -98,6 +120,8 @@ class RadarActivity : AppCompatActivity() {
             RadarLog.add(this, "view cleared by the user", "this screen", "", results.size, emptyList(), "")
             RadarFeed.clear(this); results.clear(); refresh(); note.text = "Cleared."
         }
+        btn("Centre logo: choose my image", false) { pickLogo.launch("image/*") }
+        btn("Centre logo: remove", false) { File(filesDir, "radar_logo.png").delete(); radar.loadLogo(); note.text = "Logo removed. The centre slot is empty." }
         btn("Radar activity (what was shown)", false) { startActivity(android.content.Intent(this, RadarLogActivity::class.java)) }
         list = LinearLayout(this); list.orientation = LinearLayout.VERTICAL
         root.addView(list)
@@ -207,6 +231,18 @@ class RadarActivity : AppCompatActivity() {
         private var picked: RadarResult? = null
         private val goldC = Color.parseColor("#D4AF37")
         private val warnC = Color.parseColor("#E5735A")
+        private val safeC = Color.parseColor("#5FBF7F")
+        private val medC = Color.parseColor("#E8B84A")
+        private fun riskC(r: Int) = if (r >= 60) warnC else if (r >= 35) medC else safeC
+        private var logo: Bitmap? = null
+        private val logoP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val glassP = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val slotP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f * d }
+        fun loadLogo() {
+            logo = runCatching { BitmapFactory.decodeFile(File(context.filesDir, "radar_logo.png").absolutePath) }.getOrNull()
+            invalidate()
+        }
+        init { loadLogo() }
         private val d = resources.displayMetrics.density
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f * d }
         private val sweepP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * d; strokeCap = Paint.Cap.ROUND }
@@ -288,8 +324,17 @@ class RadarActivity : AppCompatActivity() {
             // glow behind the sphere
             val pulse = 0.88f + 0.12f * sin(t * 1.6f)
             val gr = rs * 1.7f * pulse
-            glow.shader = RadialGradient(cxs, cys, gr.coerceAtLeast(1f), intArrayOf(Color.argb(95, 212, 175, 55), Color.argb(0, 212, 175, 55)), floatArrayOf(0.3f, 1f), Shader.TileMode.CLAMP)
+            glow.shader = RadialGradient(cxs, cys, gr.coerceAtLeast(1f), intArrayOf(Color.argb(50, 212, 175, 55), Color.argb(0, 212, 175, 55)), floatArrayOf(0.3f, 1f), Shader.TileMode.CLAMP)
             c.drawCircle(cxs, cys, gr.coerceAtLeast(1f), glow); glow.shader = null
+
+            // clear glass body: see-through, faint tint, bright rim, soft highlight (no solid fill)
+            if (rs > 1f) {
+                glassP.shader = RadialGradient(cxs, cys, rs, intArrayOf(Color.argb(6, 255, 243, 196), Color.argb(22, 212, 175, 55), Color.argb(90, 240, 215, 120)), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+                c.drawCircle(cxs, cys, rs, glassP); glassP.shader = null
+                line.color = col(0.85f, Color.parseColor("#F0D778")); c.drawCircle(cxs, cys, rs, line)
+                glassP.shader = RadialGradient(cxs - rs * 0.4f, cys - rs * 0.45f, rs * 0.45f, intArrayOf(Color.argb(90, 255, 255, 255), Color.argb(0, 255, 255, 255)), null, Shader.TileMode.CLAMP)
+                c.drawCircle(cxs - rs * 0.4f, cys - rs * 0.45f, rs * 0.45f, glassP); glassP.shader = null
+            }
 
             // wireframe: same engine as the home sphere
             val a = FloatArray(3); val b = FloatArray(3)
@@ -341,7 +386,7 @@ class RadarActivity : AppCompatActivity() {
             pts.sortBy { it.second[2] }
             for ((res, o, _) in pts) {
                 val front = (o[2] + 1f) / 2f             // 0 back .. 1 front
-                val base = if (res.risk >= 60) warnC else goldC
+                val base = riskC(res.risk)
                 val near = 1f - (abs(o[1] - sy2) / (rs * 0.35f)).coerceIn(0f, 1f)   // flash when the ring passes
                 val rad = (2.5f + res.risk / 30f) * d * (0.7f + 0.5f * front)
                 val al = (0.25f + 0.75f * front) * (0.55f + 0.45f * res.risk / 100f)
@@ -354,15 +399,24 @@ class RadarActivity : AppCompatActivity() {
             }
             // labels for the top 3 risks when they face the viewer
             text.textSize = 10f * d; text.color = col(0.9f, Color.parseColor("#F2EBD3"))
-            for (res in results.sortedByDescending { it.risk }.take(3)) {
+            for (res in results.sortedByDescending { it.risk }.take(8)) {
                 val o = screen[res] ?: continue
-                if (o[2] > 0.1f) c.drawText(res.label.take(16), o[0], o[1] - 12f * d, text)
+                if (o[2] > 0.1f) { text.color = col(0.95f, riskC(res.risk)); c.drawText(res.label.take(16), o[0], o[1] - 12f * d, text) }
             }
 
-            // lit core
-            val orb = 5f * d * pulse
-            glow.shader = RadialGradient(cxs - orb * 0.3f, cys - orb * 0.35f, orb * 1.4f + 1f, intArrayOf(Color.parseColor("#FFF3C4"), goldC, Color.parseColor("#5A4510")), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(cxs, cys, orb, glow); glow.shader = null
+            // centre logo slot: empty by default, shows the user's own image if one was chosen
+            val slot = rs * 0.22f
+            if (rs > 1f) {
+                val lg = logo
+                if (lg != null) {
+                    val sc = (slot * 2f) / maxOf(lg.width, lg.height)
+                    val wdt = lg.width * sc; val hgt = lg.height * sc
+                    c.drawBitmap(lg, null, RectF(cxs - wdt / 2f, cys - hgt / 2f, cxs + wdt / 2f, cys + hgt / 2f), logoP)
+                } else {
+                    slotP.color = col(0.45f); slotP.pathEffect = DashPathEffect(floatArrayOf(6f * d, 5f * d), 0f)
+                    c.drawCircle(cxs, cys, slot, slotP); slotP.pathEffect = null
+                }
+            }
 
             // state line
             text.textSize = 11f * d
