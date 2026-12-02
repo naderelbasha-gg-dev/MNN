@@ -116,6 +116,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.BrainSetupActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".chat.SelectTextActivity"
             android:exported="false">
             <intent-filter>

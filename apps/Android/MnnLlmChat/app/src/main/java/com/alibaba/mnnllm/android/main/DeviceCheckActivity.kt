@@ -111,23 +111,11 @@ class DeviceCheckActivity : AppCompatActivity() {
         tv("All-round brain: $vlName", 18f, gold, true)
         tv("Download size: %.2f GB. Reads images and text, handles code and many languages including Arabic. It is a 4-billion-parameter model squeezed to 4 bits, so it is clearly weaker than big cloud models, and replies on a phone are slow (a few words per second is normal). It needs about 7 GB or more of RAM.".format(vlBytes / 1073741824.0), 14f, Color.parseColor("#CFC6A8"))
         val vl = Button(this)
-        vl.text = if (vlFits) "Download $vlName" else "Not enough RAM or storage for $vlName"
+        vl.text = if (vlFits) "Set up $vlName (download and chat)" else "Not enough RAM or storage for $vlName"
         vl.isEnabled = vlFits
         vl.setTextColor(Color.BLACK)
         vl.setBackgroundColor(gold)
-        vl.setOnClickListener {
-            vl.isEnabled = false
-            val provider = MainSettings.getDownloadProviderString(this)
-            val repo = if (provider == "HuggingFace") "taobao-mnn/$vlName" else "MNN/$vlName"
-            try {
-                ModelDownloadManager.getInstance(this).startDownload("$provider/$repo")
-                markDone()
-                vl.text = "Download started. Progress is in the Models tab."
-            } catch (e: Exception) {
-                vl.isEnabled = true
-                vl.text = "Could not start: ${e.message}. Try the Models tab."
-            }
-        }
+        vl.setOnClickListener { startActivity(android.content.Intent(this, BrainSetupActivity::class.java)) }
         val skip = Button(this)
         skip.text = "Skip, I will choose a model myself"
         skip.setTextColor(gold)

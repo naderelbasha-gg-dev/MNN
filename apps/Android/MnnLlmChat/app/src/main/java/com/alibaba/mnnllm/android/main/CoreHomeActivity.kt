@@ -65,6 +65,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Cloud provider", false) { startActivity(Intent(this, CloudPickerActivity::class.java)) }
         btn("Add your own model", false) { startActivity(Intent(this, AddModelActivity::class.java)) }
         btn("Device check", false) { startActivity(Intent(this, DeviceCheckActivity::class.java)) }
+        btn("Brain setup (download and chat)", false) { startActivity(Intent(this, BrainSetupActivity::class.java)) }
 
         val lp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)

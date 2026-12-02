@@ -1,0 +1,137 @@
+package com.alibaba.mnnllm.android.main
+
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.alibaba.mls.api.download.DownloadState
+import com.alibaba.mls.api.download.ModelDownloadManager
+import com.alibaba.mnnllm.android.chat.ChatRouter
+import com.alibaba.mnnllm.android.mainsettings.MainSettings
+
+/**
+ * One flow for the on-phone brain: pick it, tap Download (nothing downloads before that tap), watch progress,
+ * then tap Start chatting. Uses the app's own download manager and chat launcher. No model is bundled.
+ */
+class BrainSetupActivity : AppCompatActivity() {
+    private data class Brain(val name: String, val bytes: Long, val line: String)
+
+    private val brains = listOf(
+        Brain("Qwen3-VL-4B-Instruct-MNN", 2958468736L, "All-round: text and images, code, many languages. Needs about 7 GB of RAM."),
+        Brain("Qwen3-1.7B-MNN", 1235523319L, "Lighter and faster, text only, weaker answers.")
+    )
+    private var sel = 0
+    private val gold = Color.parseColor("#D4AF37")
+    private val txt = Color.parseColor("#F2EBD3")
+    private val dim = Color.parseColor("#CFC6A8")
+    private lateinit var info: TextView
+    private lateinit var status: TextView
+    private lateinit var bar: ProgressBar
+    private lateinit var go: Button
+    private lateinit var start: Button
+    private val handler = Handler(Looper.getMainLooper())
+    private var started = false
+
+    private fun modelId(): String {
+        val provider = MainSettings.getDownloadProviderString(this)
+        val repo = if (provider == "HuggingFace") "taobao-mnn/${brains[sel].name}" else "MNN/${brains[sel].name}"
+        return "$provider/$repo"
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setBackgroundColor(Color.parseColor("#05070A"))
+        root.setPadding(pad, pad * 2, pad, pad)
+        fun tv(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
+            val t = TextView(this); t.text = s; t.textSize = size; t.setTextColor(color)
+            if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD)
+            t.setPadding(0, pad / 4, 0, pad / 4); root.addView(t); return t
+        }
+        fun btn(label: String, primary: Boolean, a: () -> Unit): Button {
+            val b = Button(this); b.text = label; b.isAllCaps = false
+            b.setTextColor(if (primary) Color.BLACK else gold)
+            b.setBackgroundColor(if (primary) gold else Color.parseColor("#1C1A14"))
+            b.setOnClickListener { a() }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = pad / 4; root.addView(b, lp); return b
+        }
+        tv("Brain setup", 24f, gold, true)
+        tv("Downloads an official model once, runs fully on this phone afterwards. Nothing downloads until you tap Download.", 13f, dim)
+        info = tv("", 15f, txt)
+        btn("Choose: all-round (2.96 GB)", false) { if (!started) { sel = 0; refresh() } }
+        btn("Choose: lighter (1.24 GB)", false) { if (!started) { sel = 1; refresh() } }
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 1000
+        root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        status = tv("", 14f, txt)
+        go = btn("Download", true) { startDownload() }
+        start = btn("Start chatting with it", true) { startChat() }
+        btn("Pause download", false) { runCatching { ModelDownloadManager.getInstance(this).pauseDownload(modelId()) } }
+        val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        refresh()
+    }
+
+    override fun onResume() { super.onResume(); handler.post(tick) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
+
+    private fun startDownload() {
+        go.isEnabled = false
+        started = true
+        try {
+            ModelDownloadManager.getInstance(this).startDownload(modelId())
+            status.text = "Starting the download..."
+        } catch (e: Exception) {
+            started = false; go.isEnabled = true
+            status.text = "Could not start: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun startChat() {
+        try {
+            ChatRouter.startRun(this, modelId(), null, null)
+        } catch (e: Exception) {
+            status.text = "Could not open the chat: ${e.javaClass.simpleName}: ${e.message}"
+        }
+    }
+
+    private fun mb(b: Long) = "%.0f MB".format(b / 1048576.0)
+
+    private fun refresh() {
+        val b = brains[sel]
+        info.text = "${b.name}\n%.2f GB. ${b.line}".format(b.bytes / 1073741824.0)
+        val di = runCatching { ModelDownloadManager.getInstance(this).getDownloadInfo(modelId()) }.getOrNull()
+        val st = di?.downloadState ?: DownloadState.NOT_START
+        bar.progress = ((di?.progress ?: 0.0) * 1000).toInt().coerceIn(0, 1000)
+        start.isEnabled = st == DownloadState.DOWNLOAD_SUCCESS
+        when (st) {
+            DownloadState.DOWNLOAD_SUCCESS -> { go.isEnabled = false; go.text = "Downloaded"; status.text = "Ready. Tap Start chatting." }
+            DownloadState.DOWNLOADING, DownloadState.PREPARING -> {
+                started = true; go.isEnabled = false; go.text = "Downloading..."
+                status.text = "%.1f%%  %s of %s  %s".format((di?.progress ?: 0.0) * 100, mb(di?.savedSize ?: 0), mb(di?.totalSize ?: b.bytes), di?.speedInfo ?: "")
+            }
+            DownloadState.DOWNLOAD_FAILED -> {
+                started = false; go.isEnabled = true; go.text = "Download again"
+                status.text = "Download failed: ${di?.errorMessage ?: di?.errorException?.let { it.javaClass.simpleName + ": " + it.message } ?: "no reason given"}"
+            }
+            DownloadState.DOWNLOAD_PAUSED -> { started = false; go.isEnabled = true; go.text = "Resume download"; status.text = "Paused at %.1f%%.".format((di?.progress ?: 0.0) * 100) }
+            else -> { if (!started) { go.isEnabled = true; go.text = "Download (${"%.2f".format(b.bytes / 1073741824.0)} GB)"; status.text = "Not downloaded yet." } }
+        }
+    }
+}
