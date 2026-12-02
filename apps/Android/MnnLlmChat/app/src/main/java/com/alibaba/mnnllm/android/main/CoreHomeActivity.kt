@@ -59,6 +59,8 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Termux helper", false) { startActivity(Intent(this, TermuxHelperActivity::class.java)) }
         btn("Radar", false) { startActivity(Intent(this, RadarActivity::class.java)) }
         btn("Leak check", false) { startActivity(Intent(this, LeakCheckActivity::class.java)) }
+        btn("Notes search", false) { startActivity(Intent(this, NotesSearchActivity::class.java)) }
+        btn("Model compare", false) { startActivity(Intent(this, QuantCompareActivity::class.java)) }
         btn("Page reader", false) { startActivity(Intent(this, PageReaderActivity::class.java)) }
         btn("Cloud provider", false) { startActivity(Intent(this, CloudPickerActivity::class.java)) }
         btn("Add your own model", false) { startActivity(Intent(this, AddModelActivity::class.java)) }

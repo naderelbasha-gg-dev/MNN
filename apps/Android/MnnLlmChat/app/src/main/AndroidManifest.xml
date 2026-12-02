@@ -96,6 +96,14 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.NotesSearchActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".main.QuantCompareActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.LeakCheckActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
