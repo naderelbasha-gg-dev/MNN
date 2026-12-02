@@ -60,9 +60,9 @@ class LeakCheckActivity : AppCompatActivity() {
         email.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         email.setText(prefs().getString("email", "") ?: "")
         root.addView(email)
-        tv("When you tap Check, this email address is sent to api.xposedornot.com (XposedOrNot, free service). Nothing else is sent. Free limits: about 25 checks an hour and 100 a day.", 12f, dim)
+        tv("When you tap Check, this email address is sent to api.xposedornot.com (XposedOrNot, free service). Nothing else is sent. Free limits: about 25 checks an hour and 100 a day, counted per internet address (IP), so on shared mobile data other people can use them up. If that service says it is busy, the app asks a second free service (leakcheck.io) using only a 24-character scrambled fingerprint of the address, never the address itself. A result you already got is kept on the phone for 10 minutes so a second tap does not use another request.", 12f, dim)
         btn("Check this email", true) { check() }
-        btn("Forget the saved email", false) { prefs().edit().remove("email").apply(); email.setText(""); out.text = "Forgotten." }
+        btn("Forget the saved email", false) { prefs().edit().clear().apply(); email.setText(""); out.text = "Forgotten." }
         out = tv("", 14f, txt)
         tv("Phone number", 18f, gold, true)
         tv("No free service can tell you whether a phone number was leaked, so this app does not pretend to check one. " +
@@ -71,26 +71,76 @@ class LeakCheckActivity : AppCompatActivity() {
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
     }
 
+    private var busy = false
+
+    private fun fingerprint(e: String): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256").digest(e.trim().lowercase().toByteArray())
+        return md.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    private fun get(u: String): Pair<Int, String>? = try {
+        val c = URL(u).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("Accept", "application/json")
+        c.setRequestProperty("User-Agent", "GG-LeakCheck/1.0 (user checks own email)")
+        val code = c.responseCode
+        val body = (if (code in 200..299) c.inputStream else c.errorStream)
+            ?.use { it.readBytes().take(300_000).toByteArray().toString(Charsets.UTF_8) } ?: ""
+        c.disconnect()
+        code to body
+    } catch (ex: Exception) { null }
+
     private fun check() {
+        if (busy) return
         val e = email.text.toString().trim()
         if (!Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(e)) { out.text = "Type a valid email address first."; return }
         prefs().edit().putString("email", e).apply()
+        val fp = fingerprint(e)
+        val cachedAt = prefs().getLong("c_t_$fp", 0L)
+        val cached = prefs().getString("c_m_$fp", null)
+        if (cached != null && System.currentTimeMillis() - cachedAt < 10 * 60_000L) {
+            out.text = "Shown from this phone (checked ${(System.currentTimeMillis() - cachedAt) / 60000} min ago, no new request):\n\n" + cached
+            return
+        }
+        busy = true
         out.text = "Checking..."
         thread {
-            val msg = try {
-                val url = URL("https://api.xposedornot.com/v1/check-email/" + URLEncoder.encode(e, "UTF-8"))
-                val c = url.openConnection() as HttpURLConnection
-                c.connectTimeout = 15000; c.readTimeout = 20000
-                c.setRequestProperty("Accept", "application/json")
-                val code = c.responseCode
-                val body = (if (code in 200..299) c.inputStream else c.errorStream)
-                    ?.use { it.readBytes().take(300_000).toByteArray().toString(Charsets.UTF_8) } ?: ""
-                c.disconnect()
-                describe(code, body)
-            } catch (ex: Exception) {
-                "Could not reach the service (${ex.javaClass.simpleName}). Check the internet connection and try again. Nothing was found or ruled out."
+            val sb = StringBuilder()
+            var msg: String? = null
+            val r1 = get("https://api.xposedornot.com/v1/check-email/" + URLEncoder.encode(e, "UTF-8"))
+            if (r1 != null && r1.first != 429 && r1.first !in 500..599) {
+                msg = describe(r1.first, r1.second)
+            } else {
+                sb.append(if (r1 == null) "First service (XposedOrNot): could not be reached.\n" else "First service (XposedOrNot): busy, HTTP ${r1.first}. This app sent only one request. The free limit is counted per internet address, and mobile data often shares one address between many people.\n")
+                val r2 = get("https://leakcheck.io/api/public?check=" + fp)
+                if (r2 == null) {
+                    sb.append("Second service (leakcheck.io): could not be reached either. Nothing was found or ruled out. Try again on Wi-Fi or in a few minutes.")
+                    msg = sb.toString()
+                } else {
+                    val o = runCatching { JSONObject(r2.second) }.getOrNull()
+                    if (o == null || r2.first == 429 || (r2.first !in 200..299 && !o.has("error"))) {
+                        sb.append("Second service (leakcheck.io): busy or unusual answer (HTTP ${r2.first}). Nothing was found or ruled out. Try again on Wi-Fi or in a few minutes.")
+                        msg = sb.toString()
+                    } else if (o.optBoolean("success", false) && o.optInt("found", 0) > 0) {
+                        val src = o.optJSONArray("sources"); val names = mutableListOf<String>()
+                        if (src != null) for (k in 0 until src.length()) names.add(src.optJSONObject(k)?.optString("name") ?: "")
+                        val f = o.optJSONArray("fields"); val fl = mutableListOf<String>()
+                        if (f != null) for (k in 0 until f.length()) fl.add(f.optString(k))
+                        feed("Email in ${o.optInt("found")} breaches", (35 + names.size.coerceAtMost(12) * 5).coerceAtMost(95), names.take(8).joinToString(", "))
+                        msg = sb.toString() + "Answered by the second service (leakcheck.io), asked with a fingerprint only.\nFound in ${o.optInt("found")} known breach sources:\n" + names.filter { it.isNotBlank() }.take(200).joinToString(", ") +
+                            (if (fl.isNotEmpty()) "\n\nKinds of data that were exposed somewhere in them: " + fl.joinToString(", ") else "") +
+                            "\n\nThis shows names and kinds of data, never the values. Consider changing the password on those services and turning on two-step login."
+                    } else {
+                        feed("Email: no breach listed", 5, "Not in the second service's list either. Does not prove it was never leaked.")
+                        msg = sb.toString() + "Second service (leakcheck.io): not found. This does not prove it was never leaked."
+                    }
+                }
             }
-            runOnUiThread { out.text = msg }
+            val shown = msg ?: ""
+            if (!shown.contains("could not be reached") && !shown.contains("busy")) {
+                prefs().edit().putString("c_m_$fp", shown).putLong("c_t_$fp", System.currentTimeMillis()).apply()
+            }
+            runOnUiThread { busy = false; out.text = shown }
         }
     }
 
@@ -101,8 +151,7 @@ class LeakCheckActivity : AppCompatActivity() {
     }
 
     private fun describe(code: Int, body: String): String {
-        if (code == 429) return "Rate limit reached (free service). Wait and try again later."
-        val o = runCatching { JSONObject(body) }.getOrNull()
+                val o = runCatching { JSONObject(body) }.getOrNull()
             ?: return "Unexpected answer from the service (HTTP $code). Nothing was found or ruled out."
         val names = mutableListOf<String>()
         val b: JSONArray? = o.optJSONArray("breaches")
