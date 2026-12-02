@@ -31,6 +31,11 @@ class CoreHomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val firstRunPrefs = getSharedPreferences("gg_first_run", Context.MODE_PRIVATE)
+        if (!firstRunPrefs.getBoolean("brain_setup_shown", false)) {
+            firstRunPrefs.edit().putBoolean("brain_setup_shown", true).apply()
+            startActivity(Intent(this, BrainSetupActivity::class.java))
+        }
         val density = resources.displayMetrics.density
         val pad = (20 * density).toInt()
 
