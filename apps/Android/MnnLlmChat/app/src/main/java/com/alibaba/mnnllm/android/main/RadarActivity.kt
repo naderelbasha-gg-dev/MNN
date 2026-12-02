@@ -237,7 +237,7 @@ class RadarActivity : AppCompatActivity() {
         private var logo: Bitmap? = null
         private val logoP = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val glassP = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val slotP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f * d }
+        private val slotP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f * context.resources.displayMetrics.density }
         fun loadLogo() {
             logo = runCatching { BitmapFactory.decodeFile(File(context.filesDir, "radar_logo.png").absolutePath) }.getOrNull()
             invalidate()
