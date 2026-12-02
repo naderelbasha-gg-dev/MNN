@@ -55,7 +55,13 @@ class TermuxNeedsActivity : AppCompatActivity() {
             "Installs from PyPI. Do not feed it stolen dumps. Not tested here."),
         Need("torbot", "TorBot", "Crawls onion pages you choose and maps their links. Needs Python 3.11 or newer.",
             "pip install torbot",
-            "Installs from PyPI. Opens untrusted pages when run. Whether it installs cleanly in Termux is not verified.")
+            "Installs from PyPI. Opens untrusted pages when run. Whether it installs cleanly in Termux is not verified."),
+        Need("strix", "Strix (info only, runs on a PC)", "Open-source AI security tester (Apache-2.0). Use it only on apps and systems you own. It needs Docker and an LLM (your own API key or a local model), so it does not run in Termux on a phone. On your own PC the docs say: pipx install strix-agent, then strix --target ./your-app. Source: https://docs.strix.ai/quickstart",
+            "",
+            "Nothing runs from this app. Docker and an LLM are required, and an API key you pay for may be needed. Scanning anything that is not yours is illegal."),
+        Need("artex", "ARTEX (info only, not installable)", "An AI hacking tool the FBI warned about in a public alert. The developer removed the repository, and it needs outside LLMs. This app does not install it and will not run it. Reading: https://www.ic3.gov/CSA/2026/261113.Pdf",
+            "",
+            "Used in real attacks according to the FBI. Not offered here.")
     )
 
     private val blocked = listOf(
@@ -90,9 +96,17 @@ class TermuxNeedsActivity : AppCompatActivity() {
             card.setPadding(pad, pad, pad, pad)
             tv(n.title, 16f, gold, true, card)
             tv(n.why, 13f, txt, false, card)
-            val code = tv(n.cmd, 14f, gold, false, card)
-            code.typeface = Typeface.MONOSPACE; code.textDirection = View.TEXT_DIRECTION_LTR; code.setTextIsSelectable(true)
+            if (n.cmd.isNotEmpty()) {
+                val code = tv(n.cmd, 14f, gold, false, card)
+                code.typeface = Typeface.MONOSPACE; code.textDirection = View.TEXT_DIRECTION_LTR; code.setTextIsSelectable(true)
+            }
             tv("Risk: " + n.risk, 12f, dim, false, card)
+            if (n.cmd.isEmpty()) {
+                val lp0 = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp0.topMargin = pad
+                root.addView(card, lp0)
+                continue
+            }
             val isBlocked = blocked.any { it.containsMatchIn(n.cmd) }
             val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL
             val copy = Button(this); copy.text = "Copy"; copy.isAllCaps = false
