@@ -1,0 +1,78 @@
+name: mnn-chat-bundled
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install NDK 27.2.12479018 (pinned in app/build.gradle)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build MNN native libs (arm64)
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          ls "$ANDROID_NDK/build/cmake/android.toolchain.cmake"
+          cd project/android
+          mkdir -p build_64 && cd build_64
+          ../build_64.sh -DMNN_LOW_MEMORY=true -DMNN_CPU_WEIGHT_DEQUANT_GEMM=true -DMNN_BUILD_LLM=true -DMNN_SUPPORT_TRANSFORMER_FUSE=true -DMNN_ARM82=true -DMNN_USE_LOGCAT=true -DMNN_OPENCL=true -DLLM_SUPPORT_VISION=true -DMNN_BUILD_OPENCV=true -DMNN_IMGCODECS=true -DLLM_SUPPORT_AUDIO=true -DMNN_BUILD_AUDIO=true -DMNN_BUILD_DIFFUSION=ON -DMNN_SEP_BUILD=OFF -DBUILD_PLUGIN=ON -DMNN_QNN=OFF -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_INSTALL_PREFIX=.
+          make install -j"$(nproc)"
+      - name: Bundle the model Qwen3-VL-2B-Instruct-MNN into the app assets (split in 512 MiB parts)
+        run: |
+          set -euo pipefail
+          D="$GITHUB_WORKSPACE/apps/Android/MnnLlmChat/app/src/main/assets/builtin_models/Qwen3-VL-2B-Instruct-MNN"
+          mkdir -p "$D"
+          cd "$D"
+          R=taobao-mnn/Qwen3-VL-2B-Instruct-MNN
+          for f in config.json llm.mnn llm.mnn.json llm.mnn.weight llm_config.json tokenizer.txt visual.mnn visual.mnn.weight; do
+            curl -L --fail --retry 4 -s -o "$f" "https://huggingface.co/$R/resolve/main/$f"
+          done
+          python3 - <<'PY'
+          import json, os
+          name = "llm.mnn.weight"
+          size = os.path.getsize(name)
+          assert size == 1231860194, size
+          chunk = 512 * 1024 * 1024
+          chunks = []
+          with open(name, "rb") as f:
+              i = 1
+              while True:
+                  b = f.read(chunk)
+                  if not b:
+                      break
+                  fn = "%s.part%d" % (name, i)
+                  with open(fn, "wb") as o:
+                      o.write(b)
+                  chunks.append({"chunkIndex": i, "chunkFileName": fn, "chunkSize": len(b)})
+                  i += 1
+          info = {"originalFileName": name, "originalFileSize": size, "chunkSize": chunk, "totalChunks": len(chunks), "chunks": chunks}
+          json.dump(info, open("splits_info.json", "w"))
+          os.remove(name)
+          PY
+          ls -l
+          du -sh .
+      - name: Build the app (no Firebase, model bundled in assets)
+        working-directory: apps/Android/MnnLlmChat
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleStandardDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mnn-chat-standard-debug
+          path: apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk
+          retention-days: 14
+      - name: Publish APK as a GitHub release (public download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk app-gold-termux-bundled.apk
+          sha256sum app-gold-termux-bundled.apk
+          gh release create "gold-termux-bundled-${{ github.run_number }}" app-gold-termux-bundled.apk --repo "${{ github.repository }}" --title "GG with Qwen3-VL-2B model bundled, build ${{ github.run_number }}" --notes "GG with the Qwen3-VL-2B-Instruct-MNN model inside the APK (Apache-2.0 model from taobao-mnn). Debug-signed, untested on a phone."
