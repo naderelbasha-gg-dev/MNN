@@ -28,6 +28,9 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
+import android.graphics.RectF
+import android.view.MotionEvent
 
 /** One typed result shown on the radar. risk 0..100: higher risk sits nearer the centre. */
 data class RadarResult(val label: String, val kind: String, val risk: Int, val detail: String, val source: String = "")
@@ -45,6 +48,7 @@ class RadarActivity : AppCompatActivity() {
     private lateinit var radar: RadarView
     private lateinit var list: LinearLayout
     private lateinit var note: TextView
+    private lateinit var detail: TextView
 
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) scanWifi() else note.text = "Wi-Fi list needs the location permission (Android hides network names without it). Nothing was scanned."
@@ -81,9 +85,11 @@ class RadarActivity : AppCompatActivity() {
             lp.topMargin = pad / 4; root.addView(b, lp)
         }
         tv("Radar", 24f, gold, true)
-        tv("Shows results. It does not run anything. Closer to the centre means higher risk.", 13f, dim)
+        tv("Shows results. It does not run anything. Points nearer the front, bigger and brighter mean higher risk.", 13f, dim)
         radar = RadarView(this)
         root.addView(radar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (320 * d).toInt()))
+        detail = tv("Tap a point on the sphere to see what it is.", 13f, txt)
+        radar.onPick = { r -> detail.text = if (r == null) "Tap a point on the sphere to see what it is." else "${r.label}\nrisk ${r.risk}  [${r.kind}${if (r.source.isNotEmpty()) " / " + r.source else ""}]\n${r.detail}" }
         note = tv("", 13f, dim)
         btn("Wi-Fi: networks this phone can see", true) { startWifi() }
         btn("Import findings (paste)", false) { pasteDialog() }
@@ -190,97 +196,181 @@ class RadarActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Radar as the same 3D golden wireframe sphere as the home screen. Results are glowing points on its surface.
+     * Higher risk sits nearer the sphere's front pole (and is bigger, brighter, warm red from 60 up).
+     * Drag to rotate, tap a point for details. A bright ring sweeps over the sphere. Display only.
+     */
     private class RadarView(context: Context) : View(context) {
         var results: List<RadarResult> = emptyList()
-        private val start = System.nanoTime()
+        var onPick: ((RadarResult?) -> Unit)? = null
+        private var picked: RadarResult? = null
         private val goldC = Color.parseColor("#D4AF37")
         private val warnC = Color.parseColor("#E5735A")
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * resources.displayMetrics.density }
+        private val d = resources.displayMetrics.density
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f * d }
+        private val sweepP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * d; strokeCap = Paint.Cap.ROUND }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * resources.displayMetrics.density; strokeCap = Paint.Cap.ROUND }
         private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+        private val start = System.nanoTime()
+        private var last = start
+        private var yaw = 0.6f
+        private var pitch = 0.35f
+        private var dragging = false
+        private var downX = 0f; private var downY = 0f; private var lastX = 0f; private var lastY = 0f
+        private var downT = 0L; private var moved = false
+        private var cxs = 0f; private var cys = 0f; private var rs = 0f
+        private val screen = HashMap<RadarResult, FloatArray>()
 
-        private fun ease(p: Float): Float { val q = 1f - p.coerceIn(0f, 1f); return 1f - q * q * q }
+        private fun col(a: Float, c: Int = goldC) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+
+        /** Position of a result on the unit sphere: front pole = highest risk. */
+        private fun dirOf(r: RadarResult): FloatArray {
+            val theta = (1f - r.risk / 100f) * 1.4f
+            val phi = ((abs(r.label.hashCode()) % 3600) / 3600f) * 2f * PI.toFloat()
+            return floatArrayOf(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta))
+        }
+
+        private fun proj(x: Float, y: Float, z: Float, o: FloatArray) {
+            val sy = sin(yaw); val cyw = cos(yaw); val sx = sin(pitch); val cxp = cos(pitch)
+            val x1 = x * cyw + z * sy
+            val z1 = -x * sy + z * cyw
+            val y2 = y * cxp - z1 * sx
+            val z2 = y * sx + z1 * cxp
+            val p = 3.2f / (3.2f - z2)
+            o[0] = cxs + x1 * rs * p; o[1] = cys + y2 * rs * p; o[2] = z2
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    dragging = true; moved = false; downX = e.x; downY = e.y; lastX = e.x; lastY = e.y; downT = System.currentTimeMillis()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    yaw += (e.x - lastX) * 0.01f
+                    pitch = (pitch + (e.y - lastY) * 0.01f).coerceIn(-1.3f, 1.3f)
+                    lastX = e.x; lastY = e.y
+                    if (abs(e.x - downX) + abs(e.y - downY) > 12f * d) moved = true
+                }
+                MotionEvent.ACTION_UP -> {
+                    dragging = false
+                    if (!moved && System.currentTimeMillis() - downT < 500) pick(e.x, e.y)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                MotionEvent.ACTION_CANCEL -> { dragging = false; parent?.requestDisallowInterceptTouchEvent(false) }
+            }
+            return true
+        }
+
+        private fun pick(x: Float, y: Float) {
+            var best: RadarResult? = null; var bd = 30f * d
+            for ((res, p) in screen) {
+                if (p[2] < -0.15f) continue
+                val dd = Math.hypot((p[0] - x).toDouble(), (p[1] - y).toDouble()).toFloat()
+                if (dd < bd) { bd = dd; best = res }
+            }
+            picked = best
+            onPick?.invoke(best)
+        }
 
         override fun onDraw(c: Canvas) {
-            val d = resources.displayMetrics.density
             val w = width.toFloat(); val h = height.toFloat()
-            val cx = w / 2f; val cy = h / 2f; val rMax = min(w, h) / 2f - 10f * d
-            val t = (System.nanoTime() - start) / 1e9f
-            val open = ease(t / 1.1f)                      // rings grow out of the centre when the screen opens
-            val r = rMax * open
+            val now = System.nanoTime()
+            val t = (now - start) / 1e9f
+            val dt = (now - last) / 1e9f; last = now
+            if (!dragging) yaw += dt * 0.25f
+            val open = 1f - (1f - (t / 1.0f).coerceIn(0f, 1f)).let { it * it * it }
+            cxs = w / 2f; cys = h / 2f; rs = min(w, h) * 0.40f * open
             val twoPi = 2f * PI.toFloat()
 
-            // soft gold atmosphere
-            glow.shader = RadialGradient(cx, cy, rMax, intArrayOf(Color.argb(70, 212, 175, 55), Color.argb(18, 212, 175, 55), Color.argb(0, 212, 175, 55)), floatArrayOf(0.1f, 0.6f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, rMax, glow)
-            glow.shader = null
+            // glow behind the sphere
+            val pulse = 0.88f + 0.12f * sin(t * 1.6f)
+            val gr = rs * 1.7f * pulse
+            glow.shader = RadialGradient(cxs, cys, gr.coerceAtLeast(1f), intArrayOf(Color.argb(95, 212, 175, 55), Color.argb(0, 212, 175, 55)), floatArrayOf(0.3f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(cxs, cys, gr.coerceAtLeast(1f), glow); glow.shader = null
 
-            // rings with depth: inner rings brighter
-            for (i in 1..4) {
-                ring.color = Color.argb(60 + (4 - i) * 22, 212, 175, 55)
-                c.drawCircle(cx, cy, r * i / 4f, ring)
+            // wireframe: same engine as the home sphere
+            val a = FloatArray(3); val b = FloatArray(3)
+            val segs = 48
+            for (i in 1 until 7) {
+                val lat = -PI.toFloat() / 2f + PI.toFloat() * i / 7
+                val ry = sin(lat); val rr = cos(lat)
+                proj(rr, ry, 0f, a)
+                for (sg in 1..segs) {
+                    val ang = twoPi * sg / segs
+                    proj(rr * cos(ang), ry, rr * sin(ang), b)
+                    line.color = col(0.14f + 0.45f * ((a[2] + b[2]) / 2f + 1f) / 2f); c.drawLine(a[0], a[1], b[0], b[1], line)
+                    a[0] = b[0]; a[1] = b[1]; a[2] = b[2]
+                }
             }
-            ring.color = Color.argb(45, 212, 175, 55)
-            c.drawLine(cx - r, cy, cx + r, cy, ring); c.drawLine(cx, cy - r, cx, cy + r, ring)
-            text.textSize = 9f * d; text.color = Color.argb((150 * open).toInt(), 212, 175, 55)
-            c.drawText("HIGH", cx, cy - r * 0.25f - 3f * d, text)
-            c.drawText("MID", cx, cy - r * 0.5f - 3f * d, text)
-            c.drawText("LOW", cx, cy - r * 0.75f - 3f * d, text)
-
-            // sweep with a fading trail
-            val a = (t * 1.1f) % twoPi
-            val deg = Math.toDegrees(a.toDouble()).toFloat()
-            c.save()
-            c.rotate(deg, cx, cy)
-            glow.shader = android.graphics.SweepGradient(cx, cy,
-                intArrayOf(Color.argb(0, 212, 175, 55), Color.argb(0, 212, 175, 55), Color.argb(120, 212, 175, 55)),
-                floatArrayOf(0f, 0.78f, 1f))
-            c.drawCircle(cx, cy, r, glow)
-            glow.shader = null
-            edge.color = Color.argb(230, 240, 215, 120)
-            c.drawLine(cx, cy, cx + r, cy, edge)
-            c.restore()
-
-            // blips: glow, and a flash when the sweep has just passed
-            val ordered = results.sortedByDescending { it.risk }
-            for ((idx, res) in ordered.withIndex()) {
-                val ang = ((abs(res.label.hashCode()) % 3600) / 3600f) * twoPi
-                val dist = r * (1f - res.risk / 100f * 0.85f)
-                val x = cx + dist * cos(ang); val y = cy + dist * sin(ang)
-                var behind = (a - ang) % twoPi; if (behind < 0) behind += twoPi
-                val fresh = (1f - behind / twoPi)             // 1 right after the sweep, fading to 0
-                val base = if (res.risk >= 60) warnC else goldC
-                val rad = (3f + res.risk / 25f) * d
-                glow.shader = RadialGradient(x, y, rad * 3.2f, intArrayOf(Color.argb((40 + 140 * fresh * fresh).toInt(), Color.red(base), Color.green(base), Color.blue(base)), Color.argb(0, Color.red(base), Color.green(base), Color.blue(base))), null, Shader.TileMode.CLAMP)
-                c.drawCircle(x, y, rad * 3.2f, glow); glow.shader = null
-                fill.color = base; c.drawCircle(x, y, rad, fill)
-                if (idx < 3) {
-                    text.textSize = 10f * d; text.color = Color.argb(220, 242, 235, 211)
-                    c.drawText(res.label.take(14), x, y - rad - 4f * d, text)
+            for (i in 0 until 10) {
+                val lon = PI.toFloat() * i / 10f
+                val lc = cos(lon); val ls = sin(lon)
+                proj(0f, -1f, 0f, a)
+                for (sg in 1..segs) {
+                    val ang = twoPi * sg / segs
+                    val rr = sin(ang)
+                    proj(rr * lc, -cos(ang), rr * ls, b)
+                    line.color = col(0.14f + 0.45f * ((a[2] + b[2]) / 2f + 1f) / 2f); c.drawLine(a[0], a[1], b[0], b[1], line)
+                    a[0] = b[0]; a[1] = b[1]; a[2] = b[2]
                 }
             }
 
-            // 3D core: breathing halo and a lit sphere
-            val pulse = 0.5f + 0.5f * sin(t * 2.0f)
-            glow.shader = RadialGradient(cx, cy, 22f * d * open, intArrayOf(Color.argb((70 + 60 * pulse).toInt(), 212, 175, 55), Color.argb(0, 212, 175, 55)), null, Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, 22f * d * open, glow)
-            val orb = 7f * d
-            glow.shader = RadialGradient(cx - orb * 0.35f, cy - orb * 0.4f, orb * 1.4f, intArrayOf(Color.parseColor("#FFF3C4"), goldC, Color.parseColor("#5A4510")), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, orb, glow); glow.shader = null
+            // scan ring: a bright band sweeping bottom to top across the screen
+            val sp = (t * 0.45f) % 1f
+            val sh = 1f - 2f * sp                      // 1 (bottom in screen coords) .. -1
+            val sring = sqrt((1f - sh * sh).coerceAtLeast(0f))
+            val sy2 = cys + sh * rs
+            if (rs > 1f) {
+                sweepP.color = col(0.85f, Color.parseColor("#F0D778"))
+                val oval = RectF(cxs - sring * rs, sy2 - sring * rs * 0.28f, cxs + sring * rs, sy2 + sring * rs * 0.28f)
+                c.drawOval(oval, sweepP)
+            }
+
+            // results as glowing points on the surface
+            screen.clear()
+            val pts = ArrayList<Triple<RadarResult, FloatArray, Float>>()
+            for (res in results) {
+                val dv = dirOf(res); val o = FloatArray(3)
+                proj(dv[0], dv[1], dv[2], o)
+                screen[res] = o
+                pts.add(Triple(res, o, 0f))
+            }
+            pts.sortBy { it.second[2] }
+            for ((res, o, _) in pts) {
+                val front = (o[2] + 1f) / 2f             // 0 back .. 1 front
+                val base = if (res.risk >= 60) warnC else goldC
+                val near = 1f - (abs(o[1] - sy2) / (rs * 0.35f)).coerceIn(0f, 1f)   // flash when the ring passes
+                val rad = (2.5f + res.risk / 30f) * d * (0.7f + 0.5f * front)
+                val al = (0.25f + 0.75f * front) * (0.55f + 0.45f * res.risk / 100f)
+                glow.shader = RadialGradient(o[0], o[1], rad * 3.4f, intArrayOf(col(al * 0.6f + 0.4f * near, base), col(0f, base)), null, Shader.TileMode.CLAMP)
+                c.drawCircle(o[0], o[1], rad * 3.4f, glow); glow.shader = null
+                fill.color = col(al.coerceAtLeast(0.3f), base); c.drawCircle(o[0], o[1], rad, fill)
+                if (res === picked) {
+                    line.color = col(1f, Color.parseColor("#FFF3C4")); c.drawCircle(o[0], o[1], rad * 2.2f, line)
+                }
+            }
+            // labels for the top 3 risks when they face the viewer
+            text.textSize = 10f * d; text.color = col(0.9f, Color.parseColor("#F2EBD3"))
+            for (res in results.sortedByDescending { it.risk }.take(3)) {
+                val o = screen[res] ?: continue
+                if (o[2] > 0.1f) c.drawText(res.label.take(16), o[0], o[1] - 12f * d, text)
+            }
+
+            // lit core
+            val orb = 5f * d * pulse
+            glow.shader = RadialGradient(cxs - orb * 0.3f, cys - orb * 0.35f, orb * 1.4f + 1f, intArrayOf(Color.parseColor("#FFF3C4"), goldC, Color.parseColor("#5A4510")), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(cxs, cys, orb, glow); glow.shader = null
 
             // state line
             text.textSize = 11f * d
             if (results.isEmpty()) {
-                text.color = Color.argb((200 * open).toInt(), 242, 235, 211)
-                c.drawText("Standing by", cx, cy + rMax * 0.42f, text)
-                text.textSize = 10f * d; text.color = Color.argb((150 * open).toInt(), 207, 198, 168)
-                c.drawText("Nothing to show yet", cx, cy + rMax * 0.42f + 15f * d, text)
+                text.color = col(0.85f, Color.parseColor("#F2EBD3")); c.drawText("Standing by", cxs, h - 30f * d, text)
+                text.textSize = 10f * d; text.color = col(0.7f, Color.parseColor("#CFC6A8")); c.drawText("Nothing to show yet", cxs, h - 14f * d, text)
             } else {
-                val high = results.count { it.risk >= 60 }
-                text.color = Color.argb(220, 212, 175, 55)
-                c.drawText(results.size.toString() + " shown, " + high + " high risk", cx, cy + rMax + 0f * d - 2f * d, text)
+                text.color = col(0.9f); c.drawText(results.size.toString() + " shown, " + results.count { it.risk >= 60 } + " high risk. Drag to turn, tap a point.", cxs, h - 10f * d, text)
             }
             postInvalidateOnAnimation()
         }
