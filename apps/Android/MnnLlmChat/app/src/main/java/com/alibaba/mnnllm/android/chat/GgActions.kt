@@ -4,11 +4,14 @@ package com.alibaba.mnnllm.android.chat
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.Environment
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.alibaba.mnnllm.android.main.BrainSetupActivity
 import com.alibaba.mnnllm.android.main.DeviceCheckActivity
+import com.alibaba.mnnllm.android.main.GgApiRunActivity
+import com.alibaba.mnnllm.android.main.GgApisActivity
 import com.alibaba.mnnllm.android.main.GgAgentsActivity
 import com.alibaba.mnnllm.android.main.GgMemoryActivity
 import com.alibaba.mnnllm.android.main.GgSecurityActivity
@@ -18,8 +21,13 @@ import com.alibaba.mnnllm.android.main.NotesSearchActivity
 import com.alibaba.mnnllm.android.main.PageReaderActivity
 import com.alibaba.mnnllm.android.main.RadarActivity
 import com.alibaba.mnnllm.android.main.TermuxHelperActivity
+import com.alibaba.mnnllm.android.main.GgTasksActivity
 import com.alibaba.mnnllm.android.main.TermuxNeedsActivity
 import com.google.android.material.button.MaterialButton
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * When GG's reply contains a tag like [[ACTION:LEAK_CHECK]], the tag text is hidden
@@ -44,12 +52,56 @@ object GgActions {
         GgAction("MEMORY", "ذاكرة جي جي", GgMemoryActivity::class.java),
         GgAction("AGENTS", "وكلاء جي جي", GgAgentsActivity::class.java),
         GgAction("SOCIAL", "وكيل السوشيال", GgSocialActivity::class.java),
-        GgAction("SECURITY", "فحص الأمان", GgSecurityActivity::class.java)
+        GgAction("SECURITY", "فحص الأمان", GgSecurityActivity::class.java),
+        GgAction("TASKS", "مهام جي جي", GgTasksActivity::class.java),
+        GgAction("APIS", "واجهات API", GgApisActivity::class.java)
     )
 
     private val TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)]]")
     private val REMEMBER_REGEX = Regex("\\[\\[REMEMBER:([^]=]+)=([^]]+)]]")
     private val CMD_REGEX = Regex("\\[\\[CMD:([^]]+)]]")
+    private val TASK_REGEX = Regex("\\[\\[TASK:([^]]+)]]")
+    private val WEB_REGEX = Regex("\\[\\[WEB:([^]]+)]]")
+    private val API_REGEX = Regex("\\[\\[API:([^]|]+)\\|([A-Za-z]+)\\|([^]|]*)\\|([^]]*)]]")
+
+    data class GgApiCall(val name: String, val method: String, val path: String, val body: String)
+
+    fun parseTask(text: String?): List<String> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return TASK_REGEX.findAll(text)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(3)
+            .toList()
+    }
+
+    fun parseWeb(text: String?): List<String> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return WEB_REGEX.findAll(text)
+            .map { it.groupValues[1].trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }
+            .distinct()
+            .take(1)
+            .toList()
+    }
+
+    fun parseApi(text: String?): List<GgApiCall> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return API_REGEX.findAll(text)
+            .map { m ->
+                GgApiCall(
+                    m.groupValues[1].trim(),
+                    m.groupValues[2].trim().uppercase(),
+                    m.groupValues[3].trim(),
+                    m.groupValues[4].trim().take(2000)
+                )
+            }
+            .filter { it.name.isNotEmpty() }
+            .distinctBy { it.name + it.method + it.path + it.body }
+            .take(1)
+            .toList()
+    }
 
     fun parseCmd(text: String?): List<String> {
         if (text.isNullOrEmpty()) return emptyList()
@@ -81,7 +133,13 @@ object GgActions {
     /** Remove the action and remember tags so they never show as raw text in the message. */
     fun stripTags(text: String?): String {
         if (text.isNullOrEmpty()) return ""
-        return CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), ""), "").trim()
+        return API_REGEX.replace(
+            WEB_REGEX.replace(
+                TASK_REGEX.replace(
+                    CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), ""), ""),
+                    ""),
+                ""),
+            "").trim()
     }
 
     /** Rebuild the GG action and remember buttons under an assistant message. */
@@ -90,7 +148,13 @@ object GgActions {
         val actions = if (loading) emptyList() else parse(text)
         val remembers = if (loading) emptyList() else parseRemember(text)
         val cmds = if (loading) emptyList() else parseCmd(text)
-        container.visibility = if (actions.isEmpty() && remembers.isEmpty() && cmds.isEmpty()) View.GONE else View.VISIBLE
+        val tasks = if (loading) emptyList() else parseTask(text)
+        val webs = if (loading) emptyList() else parseWeb(text)
+        val apis = if (loading) emptyList() else parseApi(text)
+        val plain = if (loading) "" else stripTags(text)
+        val replyTools = !loading && plain.isNotBlank()
+        container.visibility = if (actions.isEmpty() && remembers.isEmpty() && cmds.isEmpty()
+            && tasks.isEmpty() && webs.isEmpty() && apis.isEmpty() && !replyTools) View.GONE else View.VISIBLE
         val ctx = container.context
         for (action in actions) {
             val b = MaterialButton(ctx)
@@ -144,6 +208,93 @@ object GgActions {
                 }
             }
             container.addView(b)
+        }
+        for (task in tasks) {
+            val b = MaterialButton(ctx)
+            b.text = "احفظ المهمة: $task"
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                GgTasks.add(ctx, task)
+                b.isEnabled = false
+                b.text = "اتحفظت ✓"
+                Toast.makeText(ctx, "اتحفظت في مهام جي جي", Toast.LENGTH_SHORT).show()
+            }
+            container.addView(b)
+        }
+        for (url in webs) {
+            val b = MaterialButton(ctx)
+            b.text = "اقرأ الصفحة"
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                try {
+                    val i = Intent(ctx, PageReaderActivity::class.java)
+                    // The tap is the approval: open the reader with the page filled in.
+                    i.putExtra("gg_url", url)
+                    i.putExtra("gg_autorun", true)
+                    ctx.startActivity(i)
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            container.addView(b)
+        }
+        for (call in apis) {
+            val b = MaterialButton(ctx)
+            b.text = "نفّذ طلب API: " + call.name
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                try {
+                    val i = Intent(ctx, GgApiRunActivity::class.java)
+                    // The tap is the approval: run the planned request once.
+                    i.putExtra("gg_api_name", call.name)
+                    i.putExtra("gg_api_method", call.method)
+                    i.putExtra("gg_api_path", call.path)
+                    i.putExtra("gg_api_body", call.body)
+                    i.putExtra("gg_autorun", true)
+                    ctx.startActivity(i)
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            container.addView(b)
+        }
+        if (replyTools) {
+            val hear = MaterialButton(ctx)
+            hear.text = "اسمع الرد"
+            hear.isAllCaps = false
+            hear.setBackgroundColor(Color.parseColor("#1C1A14"))
+            hear.setTextColor(gold)
+            hear.setOnClickListener { GgSpeaker.speak(ctx, plain) }
+            container.addView(hear)
+            val save = MaterialButton(ctx)
+            save.text = "احفظ الرد في ملف"
+            save.isAllCaps = false
+            save.setBackgroundColor(Color.parseColor("#1C1A14"))
+            save.setTextColor(gold)
+            save.setOnClickListener {
+                save.isEnabled = false
+                save.text = saveToFile(ctx, plain)
+            }
+            container.addView(save)
+        }
+    }
+
+    /** Write the reply to a text file on the phone. Returns where it went. */
+    private fun saveToFile(ctx: android.content.Context, text: String): String {
+        return try {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: ctx.filesDir
+            val f = File(dir, "gg-reply-$stamp.txt")
+            f.writeText(text)
+            "اتحفظ في ملف ✓"
+        } catch (e: Exception) {
+            "مش قادر أحفظ الملف"
         }
     }
 }
