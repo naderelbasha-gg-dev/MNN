@@ -26,7 +26,7 @@ object GgActions {
 
     private val gold = Color.parseColor("#D4AF37")
 
-    private data class GgAction(val tag: String, val label: String, val target: Class<*>)
+    data class GgAction(val tag: String, val label: String, val target: Class<*>)
 
     private val ACTIONS = listOf(
         GgAction("BRAIN", "تحميل المخ", BrainSetupActivity::class.java),
