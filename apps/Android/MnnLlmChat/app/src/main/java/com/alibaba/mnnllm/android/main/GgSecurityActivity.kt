@@ -69,10 +69,19 @@ class GgSecurityActivity : AppCompatActivity() {
             startActivity(Intent(this, DeviceCheckActivity::class.java))
         }
 
-        val note = TextView(this)
-        note.text = "لو عايز فحص أعمق، اسأل خبير الأمن السيبراني في وكلاء جي جي وهو يجهّزلك الأمر، وبرضه بيشتغل بدوسة منك."
-        note.setTextColor(Color.GRAY)
-        note.textSize = 13f
+        bar.addView(label("أدوات كالي (Nmap) على شبكتك إنت بس"))
+        bar.addView(note2("لو Nmap مش متسطب في تيرمكس، ابدأ بزرار التنصيب. كل فحص بيشتغل بدوسة منك، والتطبيق بيرفض أي فحص على عنوان مش بتاعك."))
+        btn("نزّل Nmap في تيرمكس", false) {
+            runCheck("pkg install -y nmap")
+        }
+        btn("افحص مين متصل بشبكتك (Nmap)", false) {
+            runCheck("S=\$(ip -4 route show | grep -v default | head -n 1 | cut -d' ' -f1); echo \"\$S\"; nmap -sn \"\$S\"")
+        }
+        btn("افحص الخدمات على الراوتر بتاعك (Nmap)", false) {
+            runCheck("G=\$(ip route show default | head -n 1 | cut -d' ' -f3); echo \"\$G\"; nmap -sV \"\$G\"")
+        }
+
+        val note = note2("لو عايز فحص أعمق، اسأل خبير الأمن السيبراني في وكلاء جي جي وهو يجهّزلك الأمر، وبرضه بيشتغل بدوسة منك.")
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp.topMargin = pad
@@ -81,6 +90,14 @@ class GgSecurityActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(bar)
         setContentView(scroll)
+    }
+
+    private fun note2(text: String): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.setTextColor(Color.GRAY)
+        t.textSize = 13f
+        return t
     }
 
     private fun runCheck(cmd: String) {

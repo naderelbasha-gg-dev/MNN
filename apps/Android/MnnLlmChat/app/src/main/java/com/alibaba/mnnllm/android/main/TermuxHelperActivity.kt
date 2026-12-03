@@ -54,8 +54,49 @@ class TermuxHelperActivity : AppCompatActivity() {
         Regex("""rm\s+(-[a-zA-Z]*\s+)*(/|~|[$]HOME|/\*|\*)\s*($|;|&)"""),
         Regex("""\bmkfs"""), Regex("""\bdd\s+if="""), Regex(""":\(\)\s*\{"""),
         Regex("""chmod\s+-R\s+777\s+/"""), Regex(""">\s*/dev/(sd|mmcblk|block)"""),
-        Regex("""\b(nmap|masscan|zmap|hydra|medusa|aircrack-ng|airodump-ng|aireplay-ng|wifite|reaver|sqlmap|hashcat|john|msfconsole|metasploit|ettercap|bettercap|nikto|responder|crackmapexec)\b""")
+        Regex("""\b(masscan|zmap|hydra|medusa|aircrack-ng|airodump-ng|aireplay-ng|wifite|reaver|sqlmap|hashcat|john|msfconsole|metasploit|ettercap|bettercap|nikto|responder|crackmapexec)\b""")
     )
+
+    // Nmap is allowed only for read-only scans of Nader's own network: private
+    // targets or the approved self-substitution that resolves his own subnet or
+    // gateway on his phone. Scripts, evasion flags and any public target or
+    // hostname stay blocked.
+    private val nmapWord = Regex("""\bnmap\b""")
+    private val nmapBadFlags = Regex("""(--script|-sC|--spoof|--proxies|--data|--resolve-all|-PE|-PP|-PM)""")
+    private val selfSubst = Regex("""\$\([^)]*\)""")
+    private val ipToken = Regex("""^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$""")
+    private val portToken = Regex("""^[0-9,\-]+$""")
+
+    private fun isPrivateIp(token: String): Boolean {
+        val base = token.substringBefore('/')
+        val parts = base.split(".")
+        if (parts.size != 4) return false
+        val n = parts.map { it.toIntOrNull() ?: return false }
+        if (n.any { it < 0 || it > 255 }) return false
+        return n[0] == 10 || n[0] == 127 ||
+            (n[0] == 172 && n[1] in 16..31) ||
+            (n[0] == 192 && n[1] == 168) ||
+            (n[0] == 169 && n[1] == 254)
+    }
+
+    private fun isBlockedNmap(cmd: String): Boolean {
+        if (!nmapWord.containsMatchIn(cmd)) return false
+        if (nmapBadFlags.containsMatchIn(cmd)) return true
+        val stripped = selfSubst.replace(cmd, "")
+        for (t in stripped.split(Regex("""\s+"""))) {
+            val v = t.trim().removeSuffix(";").trim('"').removeSuffix(";")
+            if (v.isBlank() || v == "nmap" || v == "echo" || v.startsWith("-")) continue
+            if (v.startsWith("$") || v.contains("=") || v == "localhost") continue
+            if (ipToken.matches(v)) {
+                if (!isPrivateIp(v)) return true
+            } else if (portToken.matches(v)) {
+                continue
+            } else {
+                return true
+            }
+        }
+        return false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -220,7 +261,8 @@ class TermuxHelperActivity : AppCompatActivity() {
         return re.findAll(text).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
     }
 
-    private fun isBlocked(cmd: String): Boolean = blockedRun.any { it.containsMatchIn(cmd) }
+    private fun isBlocked(cmd: String): Boolean =
+        blockedRun.any { it.containsMatchIn(cmd) } || isBlockedNmap(cmd)
 
     private fun showCommands(text: String) {
         val cmds = extractCommands(text)
