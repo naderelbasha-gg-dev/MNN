@@ -642,6 +642,18 @@ class ChatActivity : AppCompatActivity() {
         return chatPresenter.sendMessage(userData)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // GG agent loop: if a tool Nader opened from a GG button wrote fresh results to
+        // the Radar log, bring them back into the chat so GG can explain them.
+        if (!::chatPresenter.isInitialized || chatSession == null || isGenerating) return
+        val summary = GgLoop.consumeFreshToolResults(this) ?: return
+        val item = ChatDataItem(ChatViewHolders.USER)
+        item.text = "رجعت من أداة فتحتها من زرار جي جي. دي آخر نتايج سجل الرادار:\n$summary\nاشرحها لي باختصار."
+        item.time = dateFormat?.format(Date())
+        lifecycleScope.launch { handleSendMessage(item) }
+    }
+
     override fun onDestroy() {
         saveInterruptedResponseIfNeeded()
         super.onDestroy()
