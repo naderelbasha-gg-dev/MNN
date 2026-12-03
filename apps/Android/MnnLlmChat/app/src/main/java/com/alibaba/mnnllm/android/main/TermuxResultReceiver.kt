@@ -19,6 +19,12 @@ class TermuxResultReceiver : BroadcastReceiver() {
         if (out.isNotBlank()) text.append("\n").append(out.takeLast(6000))
         if (err.isNotBlank()) text.append("\n[errors]\n").append(err.takeLast(3000))
         last = text.toString()
+        // Log a trimmed copy so the GG agent loop can bring fresh tool output
+        // back into the chat for an explanation.
+        try {
+            RadarLog.add(context, "Termux output: " + last.takeLast(1500), "Termux", "", 0, emptyList(), "")
+        } catch (_: Exception) {
+        }
         listener?.invoke(last)
     }
 

@@ -201,6 +201,18 @@ class TermuxHelperActivity : AppCompatActivity() {
                 }
             }
         }.start()
+
+        // Opened from a GG run button or a GG security check: the tap that
+        // opened this screen was the approval, so run the command right away
+        // when asked to. The blocklist still applies.
+        val ggCmd = intent.getStringExtra("gg_cmd")
+        if (!ggCmd.isNullOrBlank()) {
+            if (intent.getBooleanExtra("gg_autorun", false) && !isBlocked(ggCmd)) {
+                runInTermux(ggCmd, here = true)
+            } else {
+                showCommands(ggCmd)
+            }
+        }
     }
 
     private fun extractCommands(text: String): List<String> {

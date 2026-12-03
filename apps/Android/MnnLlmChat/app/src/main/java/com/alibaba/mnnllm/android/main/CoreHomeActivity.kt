@@ -65,6 +65,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Radar", false) { startActivity(Intent(this, RadarActivity::class.java)) }
         btn("Leak check", false) { startActivity(Intent(this, LeakCheckActivity::class.java)) }
         btn("GG memory", false) { startActivity(Intent(this, GgMemoryActivity::class.java)) }
+        btn("GG agents", false) { startActivity(Intent(this, GgAgentsActivity::class.java)) }
         btn("Notes search", false) { startActivity(Intent(this, NotesSearchActivity::class.java)) }
         btn("Model compare", false) { startActivity(Intent(this, QuantCompareActivity::class.java)) }
         btn("Page reader", false) { startActivity(Intent(this, PageReaderActivity::class.java)) }

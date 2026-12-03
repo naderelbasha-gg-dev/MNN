@@ -63,6 +63,11 @@ class LeakCheckActivity : AppCompatActivity() {
         tv("When you tap Check, this email address is sent to api.xposedornot.com (XposedOrNot, free service). Nothing else is sent. Free limits: about 25 checks an hour and 100 a day, counted per internet address (IP), so on shared mobile data other people can use them up. If that service says it is busy, the app asks a second free service (leakcheck.io) using only a 24-character scrambled fingerprint of the address, never the address itself. A result you already got is kept on the phone for 10 minutes so a second tap does not use another request.", 12f, dim)
         btn("Check this email", true) { check() }
         btn("Forget the saved email", false) { prefs().edit().clear().apply(); email.setText(""); out.text = "Forgotten." }
+        // Opened from a GG button: the tap was the approval, so if an email is
+        // already saved start the check right away.
+        if (intent.getBooleanExtra("gg_autorun", false) && email.text.toString().isNotBlank()) {
+            check()
+        }
         out = tv("", 14f, txt)
         tv("Phone number", 18f, gold, true)
         tv("No free service can tell you whether a phone number was leaked, so this app does not pretend to check one. " +

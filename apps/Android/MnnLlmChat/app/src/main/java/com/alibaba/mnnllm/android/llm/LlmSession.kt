@@ -9,6 +9,7 @@ import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.modelsettings.ModelConfig
 import com.alibaba.mnnllm.android.chat.GgAssistant
 import com.alibaba.mnnllm.android.chat.GgMemory
+import com.alibaba.mnnllm.android.chat.GgAgents
 import com.alibaba.mls.api.ApplicationProvider
 import com.alibaba.mnnllm.android.model.ModelTypeUtils
 import com.alibaba.mnnllm.android.modelsettings.ModelConfig.Companion.getExtraConfigFile
@@ -104,6 +105,7 @@ class LlmSession (
         GgAssistant.applyIfDefault(llmConfig)
         // GG: append what GG remembers about Nader to the prompt.
         GgMemory.appendToPrompt(ApplicationProvider.get(), llmConfig)
+        GgAgents.appendToPrompt(ApplicationProvider.get(), llmConfig)
         Log.d(TAG, "MNN_DEBUG load initNative")
         nativePtr = initNative(
                 configPath,

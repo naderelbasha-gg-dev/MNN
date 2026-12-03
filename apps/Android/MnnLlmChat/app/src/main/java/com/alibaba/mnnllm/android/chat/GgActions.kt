@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import com.alibaba.mnnllm.android.main.BrainSetupActivity
 import com.alibaba.mnnllm.android.main.DeviceCheckActivity
+import com.alibaba.mnnllm.android.main.GgAgentsActivity
 import com.alibaba.mnnllm.android.main.GgMemoryActivity
 import com.alibaba.mnnllm.android.main.LeakCheckActivity
 import com.alibaba.mnnllm.android.main.NotesSearchActivity
@@ -38,11 +39,23 @@ object GgActions {
         GgAction("PAGE_READER", "قارئ الصفحات", PageReaderActivity::class.java),
         GgAction("NOTES", "الملاحظات", NotesSearchActivity::class.java),
         GgAction("DEVICE", "فحص الجهاز", DeviceCheckActivity::class.java),
-        GgAction("MEMORY", "ذاكرة جي جي", GgMemoryActivity::class.java)
+        GgAction("MEMORY", "ذاكرة جي جي", GgMemoryActivity::class.java),
+        GgAction("AGENTS", "وكلاء جي جي", GgAgentsActivity::class.java)
     )
 
     private val TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)]]")
     private val REMEMBER_REGEX = Regex("\\[\\[REMEMBER:([^]=]+)=([^]]+)]]")
+    private val CMD_REGEX = Regex("\\[\\[CMD:([^]]+)]]")
+
+    fun parseCmd(text: String?): List<String> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return CMD_REGEX.findAll(text)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(1)
+            .toList()
+    }
 
     fun parseRemember(text: String?): List<Pair<String, String>> {
         if (text.isNullOrEmpty()) return emptyList()
@@ -64,7 +77,7 @@ object GgActions {
     /** Remove the action and remember tags so they never show as raw text in the message. */
     fun stripTags(text: String?): String {
         if (text.isNullOrEmpty()) return ""
-        return REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), "").trim()
+        return CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), ""), "").trim()
     }
 
     /** Rebuild the GG action and remember buttons under an assistant message. */
@@ -72,7 +85,8 @@ object GgActions {
         container.removeAllViews()
         val actions = if (loading) emptyList() else parse(text)
         val remembers = if (loading) emptyList() else parseRemember(text)
-        container.visibility = if (actions.isEmpty() && remembers.isEmpty()) View.GONE else View.VISIBLE
+        val cmds = if (loading) emptyList() else parseCmd(text)
+        container.visibility = if (actions.isEmpty() && remembers.isEmpty() && cmds.isEmpty()) View.GONE else View.VISIBLE
         val ctx = container.context
         for (action in actions) {
             val b = MaterialButton(ctx)
@@ -82,7 +96,11 @@ object GgActions {
             b.setTextColor(Color.BLACK)
             b.setOnClickListener {
                 try {
-                    ctx.startActivity(Intent(ctx, action.target))
+                    val i = Intent(ctx, action.target)
+                    // Opened from a GG button: the tap is the approval, so tools that
+                    // support it start their check right away.
+                    i.putExtra("gg_autorun", true)
+                    ctx.startActivity(i)
                 } catch (e: Exception) {
                     Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
                 }
@@ -100,6 +118,26 @@ object GgActions {
                 b.isEnabled = false
                 b.text = "اتحفظت ✓"
                 Toast.makeText(ctx, "اتحفظت في ذاكرة جي جي", Toast.LENGTH_SHORT).show()
+            }
+            container.addView(b)
+        }
+        for (cmd in cmds) {
+            val b = MaterialButton(ctx)
+            b.text = "شغّل: $cmd"
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                try {
+                    val i = Intent(ctx, TermuxHelperActivity::class.java)
+                    // His tap on this button is the approval to run the command
+                    // once, in Termux, through the helper's own blocklist.
+                    i.putExtra("gg_cmd", cmd)
+                    i.putExtra("gg_autorun", true)
+                    ctx.startActivity(i)
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                }
             }
             container.addView(b)
         }
