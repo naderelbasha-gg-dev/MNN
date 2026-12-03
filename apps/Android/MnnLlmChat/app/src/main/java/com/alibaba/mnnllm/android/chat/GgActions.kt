@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import com.alibaba.mnnllm.android.main.BrainSetupActivity
 import com.alibaba.mnnllm.android.main.DeviceCheckActivity
+import com.alibaba.mnnllm.android.main.GgMemoryActivity
 import com.alibaba.mnnllm.android.main.LeakCheckActivity
 import com.alibaba.mnnllm.android.main.NotesSearchActivity
 import com.alibaba.mnnllm.android.main.PageReaderActivity
@@ -36,10 +37,21 @@ object GgActions {
         GgAction("NEEDS", "أدوات الأمان", TermuxNeedsActivity::class.java),
         GgAction("PAGE_READER", "قارئ الصفحات", PageReaderActivity::class.java),
         GgAction("NOTES", "الملاحظات", NotesSearchActivity::class.java),
-        GgAction("DEVICE", "فحص الجهاز", DeviceCheckActivity::class.java)
+        GgAction("DEVICE", "فحص الجهاز", DeviceCheckActivity::class.java),
+        GgAction("MEMORY", "ذاكرة جي جي", GgMemoryActivity::class.java)
     )
 
     private val TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)]]")
+    private val REMEMBER_REGEX = Regex("\\[\\[REMEMBER:([^]=]+)=([^]]+)]]")
+
+    fun parseRemember(text: String?): List<Pair<String, String>> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return REMEMBER_REGEX.findAll(text)
+            .map { m -> m.groupValues[1].trim() to m.groupValues[2].trim() }
+            .filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
+            .distinct()
+            .toList()
+    }
 
     fun parse(text: String?): List<GgAction> {
         if (text.isNullOrEmpty()) return emptyList()
@@ -49,17 +61,18 @@ object GgActions {
             .toList()
     }
 
-    /** Remove the action tags so they never show as raw text in the message. */
+    /** Remove the action and remember tags so they never show as raw text in the message. */
     fun stripTags(text: String?): String {
         if (text.isNullOrEmpty()) return ""
-        return TAG_REGEX.replace(text, "").trim()
+        return REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), "").trim()
     }
 
-    /** Rebuild the GG action buttons under an assistant message. */
+    /** Rebuild the GG action and remember buttons under an assistant message. */
     fun bind(container: LinearLayout, text: String?, loading: Boolean) {
         container.removeAllViews()
         val actions = if (loading) emptyList() else parse(text)
-        container.visibility = if (actions.isEmpty()) View.GONE else View.VISIBLE
+        val remembers = if (loading) emptyList() else parseRemember(text)
+        container.visibility = if (actions.isEmpty() && remembers.isEmpty()) View.GONE else View.VISIBLE
         val ctx = container.context
         for (action in actions) {
             val b = MaterialButton(ctx)
@@ -73,6 +86,20 @@ object GgActions {
                 } catch (e: Exception) {
                     Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
                 }
+            }
+            container.addView(b)
+        }
+        for ((key, value) in remembers) {
+            val b = MaterialButton(ctx)
+            b.text = "احفظ في الذاكرة: $key"
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                GgMemory.put(ctx, key, value)
+                b.isEnabled = false
+                b.text = "اتحفظت ✓"
+                Toast.makeText(ctx, "اتحفظت في ذاكرة جي جي", Toast.LENGTH_SHORT).show()
             }
             container.addView(b)
         }

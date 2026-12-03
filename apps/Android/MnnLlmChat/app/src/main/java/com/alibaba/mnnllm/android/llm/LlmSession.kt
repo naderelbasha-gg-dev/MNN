@@ -8,6 +8,8 @@ import com.alibaba.mnnllm.android.llm.ChatService.Companion.provide
 import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.modelsettings.ModelConfig
 import com.alibaba.mnnllm.android.chat.GgAssistant
+import com.alibaba.mnnllm.android.chat.GgMemory
+import com.alibaba.mls.api.ApplicationProvider
 import com.alibaba.mnnllm.android.model.ModelTypeUtils
 import com.alibaba.mnnllm.android.modelsettings.ModelConfig.Companion.getExtraConfigFile
 import com.google.gson.Gson
@@ -100,6 +102,8 @@ class LlmSession (
         }
         // GG: give the assistant its persona when the prompt is still an app default.
         GgAssistant.applyIfDefault(llmConfig)
+        // GG: append what GG remembers about Nader to the prompt.
+        GgMemory.appendToPrompt(ApplicationProvider.get(), llmConfig)
         Log.d(TAG, "MNN_DEBUG load initNative")
         nativePtr = initNative(
                 configPath,

@@ -108,6 +108,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgMemoryActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.AddModelActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
