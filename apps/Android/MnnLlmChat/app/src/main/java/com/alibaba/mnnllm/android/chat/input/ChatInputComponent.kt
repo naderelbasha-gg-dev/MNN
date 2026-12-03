@@ -52,6 +52,7 @@ class ChatInputComponent(
     private lateinit var imageMore: ImageView
     var attachmentPickerModule: AttachmentPickerModule? = null
     private lateinit var voiceRecordingModule: VoiceRecordingModule
+    private lateinit var dictationModule: DictationModule
     private var currentUserMessage: ChatDataItem? = null
     private var buttonSwitchVoice: View? = null
 
@@ -61,6 +62,7 @@ class ChatInputComponent(
         setupEditText()
         setupAttachmentPickerModule()
         setupVoiceRecordingModule()
+        setupDictation()
         setupThinkingMode()
         setupToggleAudioOutput()
         updateAudioOutput()
@@ -239,6 +241,7 @@ class ChatInputComponent(
     }
 
     private fun updateVoiceButtonVisibility() {
+        updateMicVisibility()
         if (!ModelTypeUtils.isAudioModel(currentModelId)) {
             return
         }
@@ -254,6 +257,18 @@ class ChatInputComponent(
         }
         buttonSwitchVoice!!.visibility =
             if (visible) View.VISIBLE else View.GONE
+    }
+
+    /** Mic for talking to GG with text models; hidden for audio models, which have their own voice flow. */
+    private fun updateMicVisibility() {
+        val show = !ModelTypeUtils.isAudioModel(currentModelId) && !chatActivity.isGenerating
+        binding.btMicDictate.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun setupDictation() {
+        dictationModule = DictationModule(chatActivity)
+        dictationModule.setup(editUserMessage, binding.btMicDictate)
+        updateMicVisibility()
     }
 
     private fun setupAttachmentPickerModule() {

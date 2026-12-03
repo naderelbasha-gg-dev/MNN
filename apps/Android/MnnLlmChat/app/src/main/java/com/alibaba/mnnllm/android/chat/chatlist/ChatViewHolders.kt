@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.alibaba.mnnllm.android.R
 import com.alibaba.mnnllm.android.chat.ChatActivity
 import com.alibaba.mnnllm.android.chat.PromptUtils
+import com.alibaba.mnnllm.android.chat.GgActions
 import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.chat.SelectTextActivity
 import com.alibaba.mnnllm.android.chat.chatlist.VideoPlayerComponent
@@ -191,6 +192,7 @@ object ChatViewHolders {
 
         // Action buttons
         private val actionButtonsLayout: LinearLayout = view.findViewById(R.id.ll_action_buttons)
+        private val ggActionsLayout: LinearLayout = view.findViewById(R.id.ll_gg_actions)
         private val reportIssueButton: View = view.findViewById(R.id.btn_report_issue)
         private val toggleBenchmarkButton: View = view.findViewById(R.id.btn_toggle_benchmark)
         private val replayAudioButton: View = view.findViewById(R.id.btn_replay_audio)
@@ -299,7 +301,7 @@ object ChatViewHolders {
         }
 
         private fun renderAssistantText(data: ChatDataItem) {
-            val sourceText = data.displayText ?: ""
+            val sourceText = GgActions.stripTags(data.displayText)
             if (sourceText.isEmpty()) {
                 viewText.visibility = View.GONE
                 return
@@ -372,6 +374,7 @@ object ChatViewHolders {
                 benchmarkInfo.visibility = View.GONE
             }
             setupActionButtons(data, showMetrics)
+            GgActions.bind(ggActionsLayout, data.displayText, data.loading)
             reportIssueButton.tag = data
             toggleBenchmarkButton.tag = data
             replayAudioButton.tag = data

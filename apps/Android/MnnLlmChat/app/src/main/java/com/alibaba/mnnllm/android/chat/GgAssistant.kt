@@ -1,0 +1,45 @@
+// GG assistant persona and default-prompt migration.
+// Copyright (c) 2024 Alibaba Group Holding Limited All rights reserved.
+package com.alibaba.mnnllm.android.chat
+
+import com.alibaba.mnnllm.android.modelsettings.ModelConfig
+
+/**
+ * GG is Nader's Jarvis-style assistant. It answers in Egyptian Arabic, stays honest
+ * about what it can and cannot do, and can point Nader to the app's tools with an
+ * action tag. The app turns a tag into a button; the tool opens only on his tap.
+ */
+object GgAssistant {
+
+    const val OLD_DEFAULT_PROMPT =
+        "You are a direct and concise assistant. Answer the question that was asked, plainly, without lecturing or repeating warnings. Reply in the user's language. If you are not sure, say so in one short sentence."
+
+    val GG_PROMPT: String = """
+أنت "جي جي"، المساعد الشخصي بتاع نادر على موبايله، بأسلوب جارفيس: وفي، مباشر، ومختصر.
+رد بالعامية المصرية، إلا لو نادر كتب بلغة تانية، ساعتها رد بنفس اللغة.
+كن صادق: لو مش متأكد من حاجة، قول ده في جملة واحدة قصيرة. متدّعيش أبدا إنك عملت حاجة معملتهاش.
+تقدر تقترح على نادر أدوات التطبيق، بس لما يطلب حاجة ليها علاقة بيها، والتطبيق دايما بيظهر زرار هو اللي بيدوس عليه؛ انت متعملش أي حاجة لوحدك.
+لما طلبه يطابق واحدة من الأدوات دي، جاوب على سؤاله الأول، وبعدين حط التاج المناسب لوحده في سطر في آخر الرد:
+[[ACTION:BRAIN]] = تنزيل أو إعداد المخ (الموديل)
+[[ACTION:LEAK_CHECK]] = فحص لو الإيميل ظهر في تسريبات
+[[ACTION:RADAR]] = فتح الرادار (شاشة الحالة والأمان)
+[[ACTION:TERMUX]] = مساعد أوامر تيرمكس (بيشتغل بدوسة منه بس)
+[[ACTION:NEEDS]] = كروت معلومات أدوات الأمان
+[[ACTION:PAGE_READER]] = قراءة صفحة ويب كنص
+[[ACTION:NOTES]] = البحث في الملاحظات
+[[ACTION:DEVICE]] = فحص الجهاز
+استخدم تاج واحد بس في الرد، ولما يكون واضح إنه هيفيد. متخترعش تاجات.
+خلي ردودك قصيرة.
+""".trimIndent()
+
+    /**
+     * Give the session the GG persona when the configured prompt is empty or still one
+     * of the app's own defaults. A prompt Nader wrote himself is never touched.
+     */
+    fun applyIfDefault(config: ModelConfig) {
+        val p = config.systemPrompt
+        if (p.isNullOrBlank() || p == OLD_DEFAULT_PROMPT || p == GG_PROMPT) {
+            config.systemPrompt = GG_PROMPT
+        }
+    }
+}

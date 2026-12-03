@@ -7,6 +7,7 @@ import android.util.Log
 import com.alibaba.mls.api.ApplicationProvider
 import com.alibaba.mls.api.download.ModelDownloadManager
 import com.alibaba.mnnllm.android.model.ModelUtils
+import com.alibaba.mnnllm.android.chat.GgAssistant
 import com.alibaba.mnnllm.android.utils.FileUtils
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -280,7 +281,7 @@ data class ModelConfig(
             threadNum = 4,
             precision = "low",
             memory = "",
-            systemPrompt = "You are a direct and concise assistant. Answer the question that was asked, plainly, without lecturing or repeating warnings. Reply in the user's language. If you are not sure, say so in one short sentence.",
+            systemPrompt = GgAssistant.GG_PROMPT,
             promptCache = false,
             samplerType = "",
             mixedSamplers = mutableListOf("topK", "topP", "minP", "temperature"),

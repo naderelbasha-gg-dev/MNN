@@ -195,6 +195,16 @@
                             tools:ignore="ContentDescription"
                             tools:visibility="visible" />
                         <ImageView
+                            android:id="@+id/bt_mic_dictate"
+                            android:layout_width="35dp"
+                            android:layout_height="35dp"
+                            android:layout_marginStart="5dp"
+                            android:visibility="gone"
+                            app:srcCompat="@drawable/ic_mic_on"
+                            app:tint="?colorOnSurface"
+                            tools:ignore="ContentDescription"
+                            tools:visibility="visible" />
+                        <ImageView
                             android:id="@+id/bt_switch_audio"
                             android:layout_width="35dp"
                             android:layout_height="35dp"
