@@ -116,6 +116,14 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgSocialActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".main.GgSecurityActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.AddModelActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />

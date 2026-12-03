@@ -11,6 +11,8 @@ import com.alibaba.mnnllm.android.main.BrainSetupActivity
 import com.alibaba.mnnllm.android.main.DeviceCheckActivity
 import com.alibaba.mnnllm.android.main.GgAgentsActivity
 import com.alibaba.mnnllm.android.main.GgMemoryActivity
+import com.alibaba.mnnllm.android.main.GgSecurityActivity
+import com.alibaba.mnnllm.android.main.GgSocialActivity
 import com.alibaba.mnnllm.android.main.LeakCheckActivity
 import com.alibaba.mnnllm.android.main.NotesSearchActivity
 import com.alibaba.mnnllm.android.main.PageReaderActivity
@@ -40,7 +42,9 @@ object GgActions {
         GgAction("NOTES", "الملاحظات", NotesSearchActivity::class.java),
         GgAction("DEVICE", "فحص الجهاز", DeviceCheckActivity::class.java),
         GgAction("MEMORY", "ذاكرة جي جي", GgMemoryActivity::class.java),
-        GgAction("AGENTS", "وكلاء جي جي", GgAgentsActivity::class.java)
+        GgAction("AGENTS", "وكلاء جي جي", GgAgentsActivity::class.java),
+        GgAction("SOCIAL", "وكيل السوشيال", GgSocialActivity::class.java),
+        GgAction("SECURITY", "فحص الأمان", GgSecurityActivity::class.java)
     )
 
     private val TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)]]")
