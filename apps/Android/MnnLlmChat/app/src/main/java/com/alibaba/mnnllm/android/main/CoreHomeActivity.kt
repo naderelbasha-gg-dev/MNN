@@ -70,6 +70,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("GG security", false) { startActivity(Intent(this, GgSecurityActivity::class.java)) }
         btn("GG tasks", false) { startActivity(Intent(this, GgTasksActivity::class.java)) }
         btn("GG APIs", false) { startActivity(Intent(this, GgApisActivity::class.java)) }
+        btn("GG command log", false) { startActivity(Intent(this, GgRunLogActivity::class.java)) }
         btn("Notes search", false) { startActivity(Intent(this, NotesSearchActivity::class.java)) }
         btn("Model compare", false) { startActivity(Intent(this, QuantCompareActivity::class.java)) }
         btn("Page reader", false) { startActivity(Intent(this, PageReaderActivity::class.java)) }

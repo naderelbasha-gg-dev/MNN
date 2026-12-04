@@ -191,11 +191,16 @@ object GgActions {
         }
         for (cmd in cmds) {
             val b = MaterialButton(ctx)
-            b.text = "شغّل: $cmd"
+            b.text = "نفّذ: $cmd"
             b.isAllCaps = false
             b.setBackgroundColor(gold)
             b.setTextColor(Color.BLACK)
             b.setOnClickListener {
+                val hook = GgCmdRunner.buttonHook
+                if (hook != null) {
+                    hook(cmd)
+                    return@setOnClickListener
+                }
                 try {
                     val i = Intent(ctx, TermuxHelperActivity::class.java)
                     // His tap on this button is the approval to run the command

@@ -197,8 +197,14 @@ class ChatActivity : AppCompatActivity() {
                 chatPresenter.setEnableAudioOutput(it)
             }
             setOnSendMessage{
-                lifecycleScope.launch {
-                    this@ChatActivity.handleSendMessage(it)
+                val typedCmd = GgCmdRunner.parseTyped(it.text)
+                if (typedCmd != null) {
+                    // His own typed command is his authorization: run it now.
+                    runGgCommand(typedCmd, "typed")
+                } else {
+                    lifecycleScope.launch {
+                        this@ChatActivity.handleSendMessage(it)
+                    }
                 }
             }
             setOnStopGenerating{
@@ -642,8 +648,34 @@ class ChatActivity : AppCompatActivity() {
         return chatPresenter.sendMessage(userData)
     }
 
+    /** Run a command in Termux (no shell) and bring its output back into the chat. */
+    private fun runGgCommand(cmd: String, source: String) {
+        val err = GgCmdRunner.run(this, cmd, source) { result ->
+            val body = GgCmdRunner.formatForChat(cmd, result)
+            // The result is already in the Radar log; mark it seen so it is not sent twice.
+            GgLoop.consumeFreshToolResults(this)
+            lifecycleScope.launch {
+                var waited = 0
+                while (isGenerating && waited < 60) {
+                    kotlinx.coroutines.delay(1000)
+                    waited++
+                }
+                val item = ChatDataItem(ChatViewHolders.USER)
+                item.text = body
+                item.time = dateFormat?.format(Date())
+                handleSendMessage(item)
+            }
+        }
+        if (err != null) {
+            android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            android.widget.Toast.makeText(this, "بيشتغل...", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        GgCmdRunner.buttonHook = { cmd -> runGgCommand(cmd, "gg-button") }
         // GG agent loop: if a tool Nader opened from a GG button wrote fresh results to
         // the Radar log, bring them back into the chat so GG can explain them.
         if (!::chatPresenter.isInitialized || chatSession == null || isGenerating) return
@@ -655,6 +687,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        GgCmdRunner.buttonHook = null
         saveInterruptedResponseIfNeeded()
         super.onDestroy()
         mockStreamRunnable?.let(mockStreamHandler::removeCallbacks)
