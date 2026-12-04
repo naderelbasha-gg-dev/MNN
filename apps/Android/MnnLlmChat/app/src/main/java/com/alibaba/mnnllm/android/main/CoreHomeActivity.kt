@@ -34,7 +34,7 @@ class CoreHomeActivity : AppCompatActivity() {
         val firstRunPrefs = getSharedPreferences("gg_first_run", Context.MODE_PRIVATE)
         if (!firstRunPrefs.getBoolean("brain_setup_shown", false)) {
             firstRunPrefs.edit().putBoolean("brain_setup_shown", true).apply()
-            startActivity(Intent(this, BrainSetupActivity::class.java))
+            startActivity(Intent(this, GgSetupActivity::class.java))
         }
         val density = resources.displayMetrics.density
         val pad = (20 * density).toInt()
@@ -71,6 +71,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("GG tasks", false) { startActivity(Intent(this, GgTasksActivity::class.java)) }
         btn("GG APIs", false) { startActivity(Intent(this, GgApisActivity::class.java)) }
         btn("GG command log", false) { startActivity(Intent(this, GgRunLogActivity::class.java)) }
+        btn("GG setup", true) { startActivity(Intent(this, GgSetupActivity::class.java)) }
         btn("GG code editor", false) { startActivity(Intent(this, GgEditorActivity::class.java)) }
         btn("Notes search", false) { startActivity(Intent(this, NotesSearchActivity::class.java)) }
         btn("Model compare", false) { startActivity(Intent(this, QuantCompareActivity::class.java)) }

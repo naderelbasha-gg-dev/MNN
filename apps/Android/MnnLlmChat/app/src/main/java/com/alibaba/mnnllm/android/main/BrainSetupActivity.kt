@@ -102,7 +102,12 @@ class BrainSetupActivity : AppCompatActivity() {
         btn("Test connection", false) { testConnection() }
         btn("Pause download", false) { runCatching { ModelDownloadManager.getInstance(this).pauseDownload(modelId()) } }
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        sel = intent.getIntExtra("sel", 0).coerceIn(0, brains.size - 1)
         refresh()
+        if (intent.getBooleanExtra("auto", false)) {
+            val st = runCatching { ModelDownloadManager.getInstance(this).getDownloadInfo(modelId())?.downloadState }.getOrNull()
+            if (st == null || st == DownloadState.NOT_START || st == DownloadState.DOWNLOAD_FAILED || st == DownloadState.DOWNLOAD_PAUSED) startDownload()
+        }
     }
 
     override fun onResume() { super.onResume(); handler.post(tick) }
