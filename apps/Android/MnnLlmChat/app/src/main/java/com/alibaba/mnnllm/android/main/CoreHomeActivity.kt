@@ -73,6 +73,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("GG command log", false) { startActivity(Intent(this, GgRunLogActivity::class.java)) }
         btn("GG setup", true) { startActivity(Intent(this, GgSetupActivity::class.java)) }
         btn("GG own server", false) { startActivity(Intent(this, GgServerActivity::class.java)) }
+        btn("Tools catalogue", false) { startActivity(Intent(this, GgToolsCatalogActivity::class.java)) }
         btn("GG code editor", false) { startActivity(Intent(this, GgEditorActivity::class.java)) }
         btn("Notes search", false) { startActivity(Intent(this, NotesSearchActivity::class.java)) }
         btn("Model compare", false) { startActivity(Intent(this, QuantCompareActivity::class.java)) }

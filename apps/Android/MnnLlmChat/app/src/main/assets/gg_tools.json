@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "note": "Add rows here. steps run in order, each as one Termux command. Only add packages that exist in Termux.",
+  "tools": [
+    {"name": "nmap", "desc": "فحص البورتات المفتوحة والأجهزة على شبكتك الداخلية بس (192.168.x.x أو 10.x.x.x).", "steps": ["pkg install -y nmap"], "note": ""},
+    {"name": "whois", "desc": "بيجيب بيانات تسجيل دومين: مين مسجله وامتى بينتهي.", "steps": ["pkg install -y whois"], "note": ""},
+    {"name": "dnsutils (dig, nslookup)", "desc": "بيسأل سيرفرات الـDNS عن سجلات الدومين بتاعك.", "steps": ["pkg install -y dnsutils"], "note": ""},
+    {"name": "traceroute", "desc": "بيوريك الطريق اللي الباكت بيمشيه لحد سيرفر معين.", "steps": ["pkg install -y traceroute"], "note": ""},
+    {"name": "mtr", "desc": "traceroute وping مع بعض بشكل حي، بيكشف فين الشبكة بتقطع.", "steps": ["pkg install -y root-repo", "pkg install -y mtr"], "note": "موجود في مخزن root-repo بتاع Termux (الخطوة الأولى بتضيفه). التشغيل بيحتاج موبايل متروّت، من غير روت ممكن مايشتغلش."},
+    {"name": "curl", "desc": "بيطلب صفحة أو API ويجيب الهيدرز (curl -I). مفيد لفحص موقعك.", "steps": ["pkg install -y curl"], "note": ""},
+    {"name": "wget", "desc": "بينزل ملف من لينك على الموبايل.", "steps": ["pkg install -y wget"], "note": ""},
+    {"name": "openssl-tool (أمر openssl)", "desc": "بيفحص شهادة الـSSL بتاعة موقعك (openssl s_client) ويولّد مفاتيح.", "steps": ["pkg install -y openssl-tool"], "note": "الباكدج اسمها openssl-tool. باكدج openssl لوحدها مكتبة من غير الأمر."},
+    {"name": "tcpdump", "desc": "بيلتقط باكتات الشبكة اللي معدية على جهازك.", "steps": ["pkg install -y root-repo", "pkg install -y tcpdump"], "note": "موجود في مخزن root-repo. التشغيل بيحتاج روت، من غير روت مش هيلتقط حاجة. استخدمه على شبكتك إنت بس."},
+    {"name": "exiftool", "desc": "بيقرا بيانات الصور والملفات الخفية (مكان التصوير، الجهاز، التاريخ) وبيمسحها.", "steps": ["pkg install -y exiftool"], "note": "بيسحب معاه perl، فالتنزيل أكبر شوية."},
+    {"name": "netcat (netcat-openbsd)", "desc": "بيفتح اتصال TCP على بورت لاختبار إن خدمة شغالة.", "steps": ["pkg install -y netcat-openbsd"], "note": "اسم الباكدج netcat-openbsd. مفيش باكدج اسمها netcat أو ncat منفصلة في Termux."}
+  ]
+}
