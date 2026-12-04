@@ -271,9 +271,13 @@ object GgActions {
             }
             container.addView(b)
         }
-        for (tc in gtools.filter { it.tool != "CLOUD" }) {
+        for (tc in gtools) {
             val b = MaterialButton(ctx)
-            b.text = "نفّذ: " + GgTools.label(tc)
+            b.text = if (tc.tool == "CLOUD") {
+                val dest = if (com.alibaba.mnnllm.android.main.GgServer.linked(ctx)) "سيرفرك " + com.alibaba.mnnllm.android.main.GgServer.url(ctx)
+                    else "الكلاود: " + com.alibaba.mnnllm.android.main.CloudProviders.byId(com.alibaba.mnnllm.android.main.CloudProviders.selected(ctx)).label
+                "ابعت ده بس لـ " + dest + " (مفيش حاجة بتتبعت غير بالضغط):\n" + tc.arg
+            } else "نفّذ: " + GgTools.label(tc)
             b.isAllCaps = false
             b.setBackgroundColor(gold)
             b.setTextColor(Color.BLACK)

@@ -74,7 +74,7 @@ object GgTools {
         "IMG" -> "صور: " + c.arg
         "VIDEO" -> "فيديو: " + c.arg
         "GEN" -> "ولّد صورة: " + c.arg
-        "CLOUD" -> "اسأل الكلاود/السيرفر: " + c.arg.take(60)
+        "CLOUD" -> "اسأل الكلاود/السيرفر: " + c.arg
         else -> "نزّل: " + c.arg
     }
 

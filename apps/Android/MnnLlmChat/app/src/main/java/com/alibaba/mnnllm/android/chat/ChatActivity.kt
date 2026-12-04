@@ -963,10 +963,6 @@ class ChatActivity : AppCompatActivity() {
         recentItem.benchmarkInfo = ModelUtils.generateBenchMarkString(benchMarkResult)
         chatListComponent.updateAssistantResponse(recentItem)
         GgVoice.maybeSpeak(this, recentItem.displayText ?: recentItem.text)
-        // ask_cloud: the local model may call it by itself (max 2 per message of his). Logged, and the stop control drops it.
-        GgTools.parseTags(recentItem.displayText ?: recentItem.text).firstOrNull { it.tool == "CLOUD" }?.let { c ->
-            if (autoCloud < 2 && !GgCmdRunner.locked(this)) { autoCloud++; runGgTool("CLOUD", c.arg, "auto") }
-        }
 
         if (isMockStreamSession) {
             return
