@@ -43,6 +43,11 @@
         app:showAsAction="never" />
     
     <item
+        android:id="@+id/menu_item_cloud_mode"
+        android:title="Cloud mode (your own key)"
+        app:showAsAction="never"
+        android:checkable="true" />
+    <item
         android:id="@+id/menu_item_api_console"
         android:title="@string/api_console"
         app:showAsAction="never" />

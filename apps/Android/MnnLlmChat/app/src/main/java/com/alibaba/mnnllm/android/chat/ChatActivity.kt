@@ -198,7 +198,9 @@ class ChatActivity : AppCompatActivity() {
             }
             setOnSendMessage{
                 val typedCmd = GgCmdRunner.parseTyped(it.text)
-                if (typedCmd != null) {
+                if (typedCmd == null && cloudModeOn()) {
+                    sendViaCloud(it)
+                } else if (typedCmd != null) {
                     // His own typed command is his authorization: run it now.
                     runGgCommand(typedCmd, "typed")
                 } else {
@@ -515,6 +517,8 @@ class ChatActivity : AppCompatActivity() {
                     true
                 )
             )
+        menu.findItem(R.id.menu_item_cloud_mode).isChecked = cloudModeOn()
+        showCloudSubtitle()
         menu.findItem(R.id.menu_item_model_settings).isVisible = true
         menu.findItem(R.id.menu_item_benchmark_test).isVisible = benchmarkModule.enabled
         // Voice chat is only available for non-diffusion models
@@ -565,6 +569,17 @@ class ChatActivity : AppCompatActivity() {
                 }.show(supportFragmentManager, DiffusionSettingsBottomSheetFragment.TAG)
             }
             return true
+        } else if (item.itemId == R.id.menu_item_cloud_mode) {
+            val on = !cloudModeOn()
+            getSharedPreferences("cloud_providers", MODE_PRIVATE).edit().putBoolean("chat_cloud", on).apply()
+            item.isChecked = on
+            showCloudSubtitle()
+            val cp = com.alibaba.mnnllm.android.main.CloudProviders
+            val pr = cp.byId(cp.selected(this))
+            android.widget.Toast.makeText(this, if (on) {
+                if (cp.hasKey(this, pr.id) && cp.accepted(this, pr.id)) "Cloud mode ON: messages go to ${pr.label} with your key."
+                else "Cloud mode ON, but ${pr.label} has no saved key or accepted notice. Open Cloud provider on the home screen."
+            } else "Back to the local model.", android.widget.Toast.LENGTH_LONG).show()
         } else if (item.itemId == R.id.menu_item_benchmark_test) {
             chatSession!!.setKeepHistory(false)
             benchmarkModule.start(waitForLastCompleted = {
@@ -646,6 +661,40 @@ class ChatActivity : AppCompatActivity() {
 
     private suspend fun handleSendMessage(userData: ChatDataItem): HashMap<String, Any> {
         return chatPresenter.sendMessage(userData)
+    }
+
+    private fun cloudModeOn(): Boolean =
+        getSharedPreferences("cloud_providers", MODE_PRIVATE).getBoolean("chat_cloud", false)
+
+    private fun showCloudSubtitle() {
+        supportActionBar?.subtitle = if (cloudModeOn()) {
+            "Cloud: " + com.alibaba.mnnllm.android.main.CloudProviders.byId(
+                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label
+        } else null
+    }
+
+    /** Cloud mode: this one message goes to the provider he picked, with his own key, through the data wall. */
+    private fun sendViaCloud(userData: ChatDataItem) {
+        val q = userData.text ?: return
+        val id = com.alibaba.mnnllm.android.main.CloudProviders.selected(this)
+        chatListComponent.onStartSendMessage(userData)
+        val item = chatListComponent.recentItem
+        item?.loading = true
+        item?.forceShowLoadingWithText = false
+        setIsGenerating(true)
+        Thread {
+            val r = com.alibaba.mnnllm.android.main.CloudProviders.ask(
+                this, id, q, "You are a direct and concise assistant. Reply in the user's language.")
+            runOnUiThread {
+                if (item != null) {
+                    item.loading = false
+                    item.text = r
+                    item.displayText = r
+                    chatListComponent.updateAssistantResponse(item)
+                }
+                setIsGenerating(false)
+            }
+        }.start()
     }
 
     /** Run a command in Termux (no shell) and bring its output back into the chat. */
