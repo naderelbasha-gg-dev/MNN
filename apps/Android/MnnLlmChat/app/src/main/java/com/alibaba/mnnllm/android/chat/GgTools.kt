@@ -32,6 +32,11 @@ import java.util.Locale
  */
 object GgTools {
 
+    /** Raised by the stop control: a cloud call already in flight is dropped when it comes back. */
+    @Volatile
+    var epoch = 0
+    fun cancelAll() { epoch++ }
+
     @Volatile
     var buttonHook: ((String, String) -> Unit)? = null
 
@@ -92,6 +97,7 @@ object GgTools {
         }
         GgCmdRunner.log(app, source, cmdText, "sent")
         Thread {
+            val ep = epoch
             val r = try {
                 when (tool) {
                     "SEARCH" -> search(arg)
@@ -104,6 +110,7 @@ object GgTools {
             } catch (e: Exception) {
                 "فشل: " + e.javaClass.simpleName + ". النتيجة مش معروفة."
             }
+            if (ep != epoch) { GgCmdRunner.log(app, source, cmdText, "cancelled by stop"); return@Thread }
             GgCmdRunner.log(app, source, cmdText, "result", "", r)
             main().post { onDone(r) }
         }.start()

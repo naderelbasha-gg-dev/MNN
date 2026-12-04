@@ -83,6 +83,7 @@ class ChatActivity : AppCompatActivity() {
     var chatSession: ChatSession? = null
 
     private val _isGenerating = MutableStateFlow(false)
+    private var autoCloud = 0
     private var layoutModelLoading: View? = null
     var modelName: String = ""
     var modelId: String? = null
@@ -197,6 +198,7 @@ class ChatActivity : AppCompatActivity() {
                 chatPresenter.setEnableAudioOutput(it)
             }
             setOnSendMessage{
+                autoCloud = 0
                 val typedCmd = GgCmdRunner.parseTyped(it.text)
                 val typedTool = GgTools.parseTyped(it.text)
                 if (typedTool != null) {
@@ -217,6 +219,7 @@ class ChatActivity : AppCompatActivity() {
             }
             setOnStopGenerating{
                 GgSpeaker.stop()
+                GgTools.cancelAll()
                 chatPresenter.stopGenerate()
             }
         }
@@ -960,6 +963,10 @@ class ChatActivity : AppCompatActivity() {
         recentItem.benchmarkInfo = ModelUtils.generateBenchMarkString(benchMarkResult)
         chatListComponent.updateAssistantResponse(recentItem)
         GgVoice.maybeSpeak(this, recentItem.displayText ?: recentItem.text)
+        // ask_cloud: the local model may call it by itself (max 2 per message of his). Logged, and the stop control drops it.
+        GgTools.parseTags(recentItem.displayText ?: recentItem.text).firstOrNull { it.tool == "CLOUD" }?.let { c ->
+            if (autoCloud < 2 && !GgCmdRunner.locked(this)) { autoCloud++; runGgTool("CLOUD", c.arg, "auto") }
+        }
 
         if (isMockStreamSession) {
             return

@@ -271,7 +271,7 @@ object GgActions {
             }
             container.addView(b)
         }
-        for (tc in gtools) {
+        for (tc in gtools.filter { it.tool != "CLOUD" }) {
             val b = MaterialButton(ctx)
             b.text = "نفّذ: " + GgTools.label(tc)
             b.isAllCaps = false
