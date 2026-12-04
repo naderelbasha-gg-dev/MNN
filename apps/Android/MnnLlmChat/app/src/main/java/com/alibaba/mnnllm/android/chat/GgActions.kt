@@ -133,10 +133,11 @@ object GgActions {
     /** Remove the action and remember tags so they never show as raw text in the message. */
     fun stripTags(text: String?): String {
         if (text.isNullOrEmpty()) return ""
+        val t0 = GgTools.tagRegex().replace(text, "")
         return API_REGEX.replace(
             WEB_REGEX.replace(
                 TASK_REGEX.replace(
-                    CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(text, ""), ""), ""),
+                    CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(t0, ""), ""), ""),
                     ""),
                 ""),
             "").trim()
@@ -151,10 +152,11 @@ object GgActions {
         val tasks = if (loading) emptyList() else parseTask(text)
         val webs = if (loading) emptyList() else parseWeb(text)
         val apis = if (loading) emptyList() else parseApi(text)
+        val gtools = if (loading) emptyList() else GgTools.parseTags(text)
         val plain = if (loading) "" else stripTags(text)
         val replyTools = !loading && plain.isNotBlank()
         container.visibility = if (actions.isEmpty() && remembers.isEmpty() && cmds.isEmpty()
-            && tasks.isEmpty() && webs.isEmpty() && apis.isEmpty() && !replyTools) View.GONE else View.VISIBLE
+            && tasks.isEmpty() && webs.isEmpty() && apis.isEmpty() && gtools.isEmpty() && !replyTools) View.GONE else View.VISIBLE
         val ctx = container.context
         for (action in actions) {
             val b = MaterialButton(ctx)
@@ -265,6 +267,22 @@ object GgActions {
                     ctx.startActivity(i)
                 } catch (e: Exception) {
                     Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            container.addView(b)
+        }
+        for (tc in gtools) {
+            val b = MaterialButton(ctx)
+            b.text = "نفّذ: " + GgTools.label(tc)
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            b.setOnClickListener {
+                val hook = GgTools.buttonHook
+                if (hook != null) {
+                    hook(tc.tool, tc.arg)
+                } else {
+                    Toast.makeText(ctx, "افتح الشات الأول", Toast.LENGTH_SHORT).show()
                 }
             }
             container.addView(b)

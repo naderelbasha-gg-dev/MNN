@@ -21,11 +21,18 @@ import com.alibaba.mls.api.source.ModelSources
  * then tap Start chatting. Uses the app's own download manager and chat launcher. No model is bundled.
  */
 class BrainSetupActivity : AppCompatActivity() {
-    private data class Brain(val name: String, val bytes: Long, val line: String)
+    private data class Brain(val name: String, val bytes: Long, val line: String, val repo: String? = null)
 
     private val brains = listOf(
         Brain("Qwen3-VL-4B-Instruct-MNN", 2958468736L, "All-round: text and images, code, many languages. Needs about 7 GB of RAM."),
-        Brain("Qwen3-1.7B-MNN", 1235523319L, "Lighter and faster, text only, weaker answers.")
+        Brain("Qwen3-1.7B-MNN", 1235523319L, "Lighter and faster, text only, weaker answers."),
+        Brain("Qwen3-4B-abliterated-MNN", 2520637577L,
+            "UNRESTRICTED community model (darkmaniac7 on Hugging Face, made from huihui-ai's abliterated Qwen3-4B, Apache-2.0). Text only. " +
+            "Weaker than the all-round brain: it hallucinates more and has had its refusals removed, so it will answer things the others refuse and nothing guarantees it is right. " +
+            "Not an official model. Needs about 8 GB of RAM. Always downloaded from Hugging Face, whatever the source button says.",
+            "darkmaniac7/Qwen3-4B-abliterated-MNN"),
+        Brain("Qwen2.5-Coder-1.5B-Instruct-MNN", 877574832L, "Official Alibaba coding model, small and fast, text only. Good for code help and Termux commands, weak at everything else. Apache-2.0."),
+        Brain("Qwen2.5-Coder-7B-Instruct-MNN", 5516669176L, "Official Alibaba coding model, much stronger at code and scripts. Text only. Big: needs about 8 to 10 GB of free RAM and 5.5 GB of storage. Apache-2.0.")
     )
     private var sel = 0
     private val gold = Color.parseColor("#D4AF37")
@@ -41,6 +48,8 @@ class BrainSetupActivity : AppCompatActivity() {
     private var holdUntil = 0L
 
     private fun modelId(): String {
+        val custom = brains[sel].repo
+        if (custom != null) return ModelSources.sourceHuffingFace + "/" + custom
         val provider = MainSettings.getDownloadProviderString(this)
         val repo = if (provider == "HuggingFace") "taobao-mnn/${brains[sel].name}" else "MNN/${brains[sel].name}"
         return "$provider/$repo"
@@ -79,6 +88,9 @@ class BrainSetupActivity : AppCompatActivity() {
         info = tv("", 15f, txt)
         btn("Choose: all-round (2.96 GB)", false) { if (!started) { sel = 0; refresh() } }
         btn("Choose: lighter (1.24 GB)", false) { if (!started) { sel = 1; refresh() } }
+        btn("Choose: unrestricted, weaker (2.52 GB)", false) { if (!started) { sel = 2; refresh() } }
+        btn("Choose: coding, small (0.88 GB)", false) { if (!started) { sel = 3; refresh() } }
+        btn("Choose: coding, strong (5.5 GB)", false) { if (!started) { sel = 4; refresh() } }
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         bar.max = 1000
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

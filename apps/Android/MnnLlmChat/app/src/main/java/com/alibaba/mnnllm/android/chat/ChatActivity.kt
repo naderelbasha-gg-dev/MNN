@@ -198,7 +198,11 @@ class ChatActivity : AppCompatActivity() {
             }
             setOnSendMessage{
                 val typedCmd = GgCmdRunner.parseTyped(it.text)
-                if (typedCmd == null && cloudModeOn()) {
+                val typedTool = GgTools.parseTyped(it.text)
+                if (typedTool != null) {
+                    // His own typed tool command runs at once.
+                    runGgTool(typedTool.tool, typedTool.arg, "typed")
+                } else if (typedCmd == null && cloudModeOn()) {
                     sendViaCloud(it)
                 } else if (typedCmd != null) {
                     // His own typed command is his authorization: run it now.
@@ -697,6 +701,30 @@ class ChatActivity : AppCompatActivity() {
         }.start()
     }
 
+    /** Run a GG tool (search, images, video, generate, get) and bring the result back into the chat. */
+    private fun runGgTool(tool: String, arg: String, source: String) {
+        val call = GgTools.ToolCall(tool, arg)
+        val err = GgTools.run(this, tool, arg, source) { result ->
+            val body = GgTools.formatForChat(call, result)
+            lifecycleScope.launch {
+                var waited = 0
+                while (isGenerating && waited < 60) {
+                    kotlinx.coroutines.delay(1000)
+                    waited++
+                }
+                val item = ChatDataItem(ChatViewHolders.USER)
+                item.text = body
+                item.time = dateFormat?.format(Date())
+                handleSendMessage(item)
+            }
+        }
+        if (err != null) {
+            android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            android.widget.Toast.makeText(this, "بيشتغل...", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     /** Run a command in Termux (no shell) and bring its output back into the chat. */
     private fun runGgCommand(cmd: String, source: String) {
         val err = GgCmdRunner.run(this, cmd, source) { result ->
@@ -725,6 +753,7 @@ class ChatActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         GgCmdRunner.buttonHook = { cmd -> runGgCommand(cmd, "gg-button") }
+        GgTools.buttonHook = { tool, arg -> runGgTool(tool, arg, "gg-button") }
         // GG agent loop: if a tool Nader opened from a GG button wrote fresh results to
         // the Radar log, bring them back into the chat so GG can explain them.
         if (!::chatPresenter.isInitialized || chatSession == null || isGenerating) return
@@ -737,6 +766,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         GgCmdRunner.buttonHook = null
+        GgTools.buttonHook = null
         saveInterruptedResponseIfNeeded()
         super.onDestroy()
         mockStreamRunnable?.let(mockStreamHandler::removeCallbacks)
