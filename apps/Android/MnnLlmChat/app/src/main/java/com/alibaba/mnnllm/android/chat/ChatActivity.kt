@@ -202,6 +202,8 @@ class ChatActivity : AppCompatActivity() {
                 if (typedTool != null) {
                     // His own typed tool command runs at once.
                     runGgTool(typedTool.tool, typedTool.arg, "typed")
+                } else if (typedCmd == null && com.alibaba.mnnllm.android.main.GgServer.shouldUse(this@ChatActivity, it.text)) {
+                    sendViaServer(it)
                 } else if (typedCmd == null && cloudModeOn()) {
                     sendViaCloud(it)
                 } else if (typedCmd != null) {
@@ -689,6 +691,29 @@ class ChatActivity : AppCompatActivity() {
         Thread {
             val r = com.alibaba.mnnllm.android.main.CloudProviders.ask(
                 this, id, q, "You are a direct and concise assistant. Reply in the user's language.")
+            runOnUiThread {
+                if (item != null) {
+                    item.loading = false
+                    item.text = r
+                    item.displayText = r
+                    chatListComponent.updateAssistantResponse(item)
+                }
+                setIsGenerating(false)
+            }
+        }.start()
+    }
+
+    /** Own-server route: this message goes to his own server (Ollama, llama.cpp, ...), answer comes back into the chat. */
+    private fun sendViaServer(userData: ChatDataItem) {
+        val q = userData.text ?: return
+        chatListComponent.onStartSendMessage(userData)
+        val item = chatListComponent.recentItem
+        item?.loading = true
+        item?.forceShowLoadingWithText = false
+        setIsGenerating(true)
+        Thread {
+            val r = com.alibaba.mnnllm.android.main.GgServer.ask(
+                this, q, "You are a direct and concise assistant. Reply in the user's language.")
             runOnUiThread {
                 if (item != null) {
                     item.loading = false
