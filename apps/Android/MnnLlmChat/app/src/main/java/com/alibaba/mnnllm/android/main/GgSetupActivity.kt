@@ -93,6 +93,12 @@ class GgSetupActivity : AppCompatActivity() {
         out.typeface = Typeface.MONOSPACE
         out.setTextIsSelectable(true)
 
+        tv("Voice", 18f, gold, true)
+        btn("Voice replies after talking: " + (if (com.alibaba.mnnllm.android.chat.GgVoice.handsfree(this)) "ON (tap to turn off)" else "OFF (tap to turn on)"), false) {
+            val v = !com.alibaba.mnnllm.android.chat.GgVoice.handsfree(this)
+            com.alibaba.mnnllm.android.chat.GgVoice.setHandsfree(this, v)
+            out.text = if (v) "Hands-free on: the mic button sends what you say and the answer is read aloud. Phone's own speech and voice, nothing paid." else "Hands-free off: the mic fills the text box and nothing is read aloud by itself."
+        }
         tv("2. Brain", 18f, gold, true)
         brainInfo = tv("", 14f, txt)
         btn("Recommended for this phone: download", true) { openBrain(if (ramGb() >= 10.0) 0 else 1) }

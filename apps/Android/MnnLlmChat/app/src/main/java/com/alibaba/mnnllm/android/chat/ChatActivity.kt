@@ -216,6 +216,7 @@ class ChatActivity : AppCompatActivity() {
                 }
             }
             setOnStopGenerating{
+                GgSpeaker.stop()
                 chatPresenter.stopGenerate()
             }
         }
@@ -699,6 +700,7 @@ class ChatActivity : AppCompatActivity() {
                     chatListComponent.updateAssistantResponse(item)
                 }
                 setIsGenerating(false)
+                GgVoice.maybeSpeak(this@ChatActivity, r)
             }
         }.start()
     }
@@ -722,6 +724,7 @@ class ChatActivity : AppCompatActivity() {
                     chatListComponent.updateAssistantResponse(item)
                 }
                 setIsGenerating(false)
+                GgVoice.maybeSpeak(this@ChatActivity, r)
             }
         }.start()
     }
@@ -956,6 +959,7 @@ class ChatActivity : AppCompatActivity() {
         
         recentItem.benchmarkInfo = ModelUtils.generateBenchMarkString(benchMarkResult)
         chatListComponent.updateAssistantResponse(recentItem)
+        GgVoice.maybeSpeak(this, recentItem.displayText ?: recentItem.text)
 
         if (isMockStreamSession) {
             return

@@ -268,6 +268,16 @@ class ChatInputComponent(
     private fun setupDictation() {
         dictationModule = DictationModule(chatActivity)
         dictationModule.setup(editUserMessage, binding.btMicDictate)
+        dictationModule.onFinal = {
+            if (com.alibaba.mnnllm.android.chat.GgVoice.handsfree(chatActivity)) {
+                editUserMessage.post {
+                    if (!chatActivity.isGenerating && buttonSend.isEnabled && editUserMessage.text.isNotBlank()) {
+                        com.alibaba.mnnllm.android.chat.GgVoice.voiceTurn = true
+                        sendUserMessage()
+                    }
+                }
+            }
+        }
         updateMicVisibility()
     }
 

@@ -55,6 +55,7 @@ class GgRunLogActivity : AppCompatActivity() {
 
         lockBtn = btn("", true) {
             GgCmdRunner.setLocked(this, !GgCmdRunner.locked(this))
+            com.alibaba.mnnllm.android.chat.GgSpeaker.stop()
             refreshLock()
         }
         root.addView(tv("زرار الإيقاف بيمنع أي أمر جديد. أمر شغال بالفعل في Termux بيقف لوحده بعد 5 دقايق كحد أقصى.", 12f, Color.GRAY))

@@ -31,6 +31,7 @@ class DictationModule(private val activity: ChatActivity) {
     private var listening = false
     private var editText: EditText? = null
     private var micView: ImageView? = null
+    var onFinal: (() -> Unit)? = null
 
     fun setup(editText: EditText, micView: ImageView) {
         this.editText = editText
@@ -83,6 +84,7 @@ class DictationModule(private val activity: ChatActivity) {
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 if (!matches.isNullOrEmpty()) {
                     appendText(matches[0])
+                    onFinal?.invoke()
                 }
                 finish()
             }

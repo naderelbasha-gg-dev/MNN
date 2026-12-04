@@ -15,6 +15,7 @@ object GgSpeaker {
 
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
+    @Volatile private var pending: String? = null
 
     @Synchronized
     fun speak(context: Context, text: String) {
@@ -23,7 +24,7 @@ object GgSpeaker {
         val app = context.applicationContext
         val engine = tts
         if (engine == null) {
-            Toast.makeText(app, "الصوت بيجهز، دوس تاني بعد ثانية", Toast.LENGTH_SHORT).show()
+            pending = clean
             tts = TextToSpeech(app) { status ->
                 ready = status == TextToSpeech.SUCCESS
                 if (ready) {
@@ -32,6 +33,7 @@ object GgSpeaker {
                     if (avail >= TextToSpeech.LANG_AVAILABLE) {
                         tts?.language = ar
                     }
+                    pending?.let { tts?.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "gg-reply"); pending = null }
                 }
             }
             return
