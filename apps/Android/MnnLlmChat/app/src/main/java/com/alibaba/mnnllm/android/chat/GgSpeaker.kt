@@ -16,6 +16,17 @@ object GgSpeaker {
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
     @Volatile private var pending: String? = null
+    /** Called on the main thread when a reply has been read to the end (not when stopped). */
+    @Volatile var onDone: (() -> Unit)? = null
+    private fun attach(e: TextToSpeech?) {
+        e?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(id: String?) {}
+            override fun onError(id: String?) {}
+            override fun onDone(id: String?) {
+                if (id == "gg-reply") android.os.Handler(android.os.Looper.getMainLooper()).post { this@GgSpeaker.onDone?.invoke() }
+            }
+        })
+    }
 
     @Synchronized
     fun speak(context: Context, text: String) {
@@ -27,6 +38,7 @@ object GgSpeaker {
             pending = clean
             tts = TextToSpeech(app) { status ->
                 ready = status == TextToSpeech.SUCCESS
+                attach(tts)
                 if (ready) {
                     val ar = Locale("ar", "EG")
                     val avail = tts?.isLanguageAvailable(ar) ?: TextToSpeech.LANG_MISSING_DATA

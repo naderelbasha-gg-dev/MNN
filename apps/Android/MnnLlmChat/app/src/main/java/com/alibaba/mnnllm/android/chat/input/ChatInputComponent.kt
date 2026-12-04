@@ -265,6 +265,8 @@ class ChatInputComponent(
         binding.btMicDictate.visibility = if (show) View.VISIBLE else View.GONE
     }
 
+    fun listenAgain() { if (::dictationModule.isInitialized) dictationModule.startNow() }
+
     private fun setupDictation() {
         dictationModule = DictationModule(chatActivity)
         dictationModule.setup(editUserMessage, binding.btMicDictate)

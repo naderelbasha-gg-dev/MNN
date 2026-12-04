@@ -785,6 +785,9 @@ class ChatActivity : AppCompatActivity() {
         super.onResume()
         GgCmdRunner.buttonHook = { cmd -> runGgCommand(cmd, "gg-button") }
         GgTools.buttonHook = { tool, arg -> runGgTool(tool, arg, "gg-button") }
+        GgSpeaker.onDone = {
+            if (GgVoice.loop(this) && !isGenerating && !GgCmdRunner.locked(this)) chatInputModule?.listenAgain()
+        }
         // GG agent loop: if a tool Nader opened from a GG button wrote fresh results to
         // the Radar log, bring them back into the chat so GG can explain them.
         if (!::chatPresenter.isInitialized || chatSession == null || isGenerating) return
@@ -798,6 +801,7 @@ class ChatActivity : AppCompatActivity() {
     override fun onDestroy() {
         GgCmdRunner.buttonHook = null
         GgTools.buttonHook = null
+        GgSpeaker.onDone = null
         saveInterruptedResponseIfNeeded()
         super.onDestroy()
         mockStreamRunnable?.let(mockStreamHandler::removeCallbacks)

@@ -99,6 +99,16 @@ class GgSetupActivity : AppCompatActivity() {
             com.alibaba.mnnllm.android.chat.GgVoice.setHandsfree(this, v)
             out.text = if (v) "Hands-free on: the mic button sends what you say and the answer is read aloud. Phone's own speech and voice, nothing paid." else "Hands-free off: the mic fills the text box and nothing is read aloud by itself."
         }
+        btn("Read every reply aloud (typed too): " + (if (com.alibaba.mnnllm.android.chat.GgVoice.speakAll(this)) "ON" else "OFF") + " (tap to switch)", false) {
+            val v = !com.alibaba.mnnllm.android.chat.GgVoice.speakAll(this)
+            com.alibaba.mnnllm.android.chat.GgVoice.setSpeakAll(this, v)
+            out.text = if (v) "Every reply is read aloud. Stop button silences it." else "Only replies to what you said by voice are read."
+        }
+        btn("Conversation mode (listen again after each spoken reply): " + (if (com.alibaba.mnnllm.android.chat.GgVoice.loop(this)) "ON" else "OFF") + " (tap to switch)", false) {
+            val v = !com.alibaba.mnnllm.android.chat.GgVoice.loop(this)
+            com.alibaba.mnnllm.android.chat.GgVoice.setLoop(this, v)
+            out.text = if (v) "After GG finishes speaking it listens again until you stay silent or press stop." else "One question per tap on the mic."
+        }
         tv("2. Brain", 18f, gold, true)
         brainInfo = tv("", 14f, txt)
         btn("Recommended for this phone: download", true) { openBrain(if (ramGb() >= 10.0) 0 else 1) }

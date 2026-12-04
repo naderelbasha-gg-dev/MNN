@@ -39,6 +39,9 @@ class DictationModule(private val activity: ChatActivity) {
         micView.setOnClickListener { toggle() }
     }
 
+    /** Start listening if not already (used by the conversation loop). */
+    fun startNow() { if (!listening) toggle() }
+
     private fun toggle() {
         if (listening) {
             stop()
