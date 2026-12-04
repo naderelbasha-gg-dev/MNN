@@ -50,10 +50,18 @@ class TermuxHelperActivity : AppCompatActivity() {
     @Volatile private var busy = false
     private var pendingCommand: String? = null
 
-    private val blockedRun = listOf(
+    // Category 1: commands that could damage the phone itself. Nader can switch
+    // this filter off in GG security settings; it is on until he does.
+    private val blockedDamage = listOf(
         Regex("""rm\s+(-[a-zA-Z]*\s+)*(/|~|[$]HOME|/\*|\*)\s*($|;|&)"""),
         Regex("""\bmkfs"""), Regex("""\bdd\s+if="""), Regex(""":\(\)\s*\{"""),
-        Regex("""chmod\s+-R\s+777\s+/"""), Regex(""">\s*/dev/(sd|mmcblk|block)"""),
+        Regex("""chmod\s+-R\s+777\s+/"""), Regex(""">\s*/dev/(sd|mmcblk|block)""")
+    )
+
+    private fun protectPhone(): Boolean =
+        getSharedPreferences("gg_safety", MODE_PRIVATE).getBoolean("protect_phone", true)
+
+    private val blockedRun = listOf(
         Regex("""\b(masscan|zmap|hydra|medusa|aircrack-ng|airodump-ng|aireplay-ng|wifite|reaver|sqlmap|hashcat|john|msfconsole|metasploit|ettercap|bettercap|nikto|responder|crackmapexec)\b""")
     )
 
@@ -262,7 +270,8 @@ class TermuxHelperActivity : AppCompatActivity() {
     }
 
     private fun isBlocked(cmd: String): Boolean =
-        blockedRun.any { it.containsMatchIn(cmd) } || isBlockedNmap(cmd)
+        (protectPhone() && blockedDamage.any { it.containsMatchIn(cmd) }) ||
+            blockedRun.any { it.containsMatchIn(cmd) } || isBlockedNmap(cmd)
 
     private fun showCommands(text: String) {
         val cmds = extractCommands(text)

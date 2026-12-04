@@ -51,6 +51,36 @@ class GgSecurityActivity : AppCompatActivity() {
 
         bar.addView(label("أدوات الأمان دي على أجهزتك وشبكتك إنت بس. كل فحص بيشتغل بدوسة منك، ونتيجته بترجع للشات يشرحهالك جي جي."))
 
+        val prefs = getSharedPreferences("gg_safety", Context.MODE_PRIVATE)
+        val protect = android.widget.Switch(this)
+        protect.text = "حماية الموبايل من أوامر المسح والفورمات"
+        protect.setTextColor(gold)
+        protect.isChecked = prefs.getBoolean("protect_phone", true)
+        var silent = false
+        protect.setOnCheckedChangeListener { _, on ->
+            if (silent) return@setOnCheckedChangeListener
+            if (on) {
+                prefs.edit().putBoolean("protect_phone", true).apply()
+            } else {
+                silent = true
+                protect.isChecked = true
+                silent = false
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("تحذير")
+                    .setMessage("لو قفلت الحماية، أوامر زي rm -rf أو mkfs أو dd هتشتغل لو دوست تشغيل، وممكن تمسح ملفات الموبايل أو بياناته نهائي. أدوات الاختراق وفحص الشبكات برا شبكتك هتفضل ممنوعة. متأكد؟")
+                    .setPositiveButton("اقفلها") { _, _ ->
+                        prefs.edit().putBoolean("protect_phone", false).apply()
+                        silent = true
+                        protect.isChecked = false
+                        silent = false
+                    }
+                    .setNegativeButton("سيبها شغالة", null)
+                    .show()
+            }
+        }
+        bar.addView(protect)
+        bar.addView(note2("الحماية شغالة لحد ما تقفلها إنت. مفتاحها بيأثر على أوامر الضرر على الموبايل بس."))
+
         bar.addView(label("الفحوص الجاهزة"))
         // Own device / own network only. Simple read-only commands.
         btn("شوف الأجهزة المتصلة بشبكتك", false) {
