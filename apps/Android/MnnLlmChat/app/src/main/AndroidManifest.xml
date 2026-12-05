@@ -152,6 +152,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgTeamActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.GgEditorActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
