@@ -1,0 +1,25 @@
+name: apply-p60
+# Temporary helper: applies a patch in one commit, then removes itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch and commit
+        env:
+          PATCH_B64: "ZGlmZiAtLWdpdCBhL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL21haW4vQ29yZUhvbWVBY3Rpdml0eS5rdCBiL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL21haW4vQ29yZUhvbWVBY3Rpdml0eS5rdAppbmRleCA1OTdjZDIzLi4wZDMxYThmIDEwMDY0NAotLS0gYS9hcHBzL0FuZHJvaWQvTW5uTGxtQ2hhdC9hcHAvc3JjL21haW4vamF2YS9jb20vYWxpYmFiYS9tbm5sbG0vYW5kcm9pZC9tYWluL0NvcmVIb21lQWN0aXZpdHkua3QKKysrIGIvYXBwcy9BbmRyb2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJvaWQvbWFpbi9Db3JlSG9tZUFjdGl2aXR5Lmt0CkBAIC03Nyw4ICs3Nyw4IEBAIGNsYXNzIENvcmVIb21lQWN0aXZpdHkgOiBBcHBDb21wYXRBY3Rpdml0eSgpIHsKIAogICAgICAgICB2YWwgc2Nyb2xsID0gU2Nyb2xsVmlldyh0aGlzKQogICAgICAgICBzY3JvbGwuaXNGaWxsVmlld3BvcnQgPSB0cnVlCi0gICAgICAgIHNjcm9sbC5hZGRWaWV3KGJhciwgU2Nyb2xsVmlldy5MYXlvdXRQYXJhbXMoCi0gICAgICAgICAgICBTY3JvbGxWaWV3LkxheW91dFBhcmFtcy5NQVRDSF9QQVJFTlQsIFNjcm9sbFZpZXcuTGF5b3V0UGFyYW1zLldSQVBfQ09OVEVOVCkpCisgICAgICAgIHNjcm9sbC5hZGRWaWV3KGJhciwgRnJhbWVMYXlvdXQuTGF5b3V0UGFyYW1zKAorICAgICAgICAgICAgRnJhbWVMYXlvdXQuTGF5b3V0UGFyYW1zLk1BVENIX1BBUkVOVCwgRnJhbWVMYXlvdXQuTGF5b3V0UGFyYW1zLldSQVBfQ09OVEVOVCkpCiAgICAgICAgIHJvb3QuYWRkVmlldyhzY3JvbGwsIExpbmVhckxheW91dC5MYXlvdXRQYXJhbXMoCiAgICAgICAgICAgICBMaW5lYXJMYXlvdXQuTGF5b3V0UGFyYW1zLk1BVENIX1BBUkVOVCwgMCwgMWYpKQogICAgICAgICBzZXRDb250ZW50Vmlldyhyb290KQo="
+        run: |
+          set -euo pipefail
+          git config user.name "naderelbasha-gg-dev"
+          git config user.email "naderelbasha-gg-dev@users.noreply.github.com"
+          echo "$PATCH_B64" | base64 -d > /tmp/p.diff
+          git apply --index /tmp/p.diff
+          git rm -q -f .github/workflows/apply-p60.yml
+          git commit -q -m "x"
+          git push
