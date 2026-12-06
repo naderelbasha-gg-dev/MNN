@@ -89,15 +89,16 @@ class GgSpeedActivity : AppCompatActivity() {
         current = tv("", 14f, txt)
 
         tv("إعداد جاهز", 17f, gold, true)
-        btn("أسرع", true) { preset("cpu", bigCores(), "high", "normal", true) }
-        btn("متوازن") { preset("cpu", 4, "high", "low", true) }
-        btn("أوفر رام") { preset("cpu", 4, "low", "low", true) }
+        btn("أسرع", true) { preset("cpu", bigCores(), "high", "normal", false, true) }
+        btn("متوازن") { preset("cpu", bigCores(), "high", "low", false, true) }
+        btn("أوفر رام") { preset("cpu", 4, "low", "low", true, true) }
 
         tv("تغيير بند بند", 17f, gold, true)
         btn("الباكند: بدّل") { cycleBackend() }
         btn("عدد الأنوية: بدّل") { cycleThreads() }
         btn("الدقة: بدّل") { cyclePrecision() }
         btn("وضع الذاكرة: بدّل") { cycleMemory() }
+        btn("mmap (وزن الموديل من التخزين): بدّل") { cycleMmap() }
         btn("كاش البرومبت: بدّل") { toggleCache() }
 
         note = tv("", 13f, dim)
@@ -121,12 +122,7 @@ class GgSpeedActivity : AppCompatActivity() {
         handler.removeCallbacks(tick)
     }
 
-    private fun bigCores(): Int {
-        // MNN defaults to 4. Most phones have four fast cores, so 6 is the useful step up without
-        // pushing the small cores; never more than the phone actually has.
-        val cores = Runtime.getRuntime().availableProcessors()
-        return if (cores >= 8) 6 else if (cores >= 6) cores else 4
-    }
+    private fun bigCores(): Int = GgCpu.bigCores()
 
     private fun load() {
         modelId = GgSpeed.modelId
@@ -143,15 +139,18 @@ class GgSpeedActivity : AppCompatActivity() {
             return
         }
         showCurrent()
-        note.text = "أي تغيير هنا بيتحفظ للموديل ده، وبيتطبق لما تقفل الشات وتفتحه تاني."
+        note.text = "أي تغيير هنا بيتحفظ للموديل ده، وبيتطبق لما تقفل الشات وتفتحه تاني.\n" +
+                "لو 'أسرع' خلّى التطبيق يقفل، ارجع لـ'أوفر رام': معناها إن الرام مش كفاية لوزن الموديل كله."
         refreshLive()
     }
 
     private fun showCurrent() {
         val c = cfg ?: return
-        current.text = "الباكند: ${c.backendType ?: "cpu"}  |  الأنوية: ${c.threadNum ?: 4}\n" +
+        current.text = "الباكند: ${c.backendType ?: "cpu"}  |  الأنوية: ${c.threadNum ?: bigCores()}\n" +
                 "الدقة: ${c.precision ?: "low"}  |  الذاكرة: ${c.memory ?: "low"}\n" +
-                "كاش البرومبت: ${if (c.promptCache == true) "شغال" else "مقفول"}"
+                "mmap: ${if (c.useMmap == true) "شغال" else "مقفول"}  |  " +
+                "كاش البرومبت: ${if (c.promptCache == true) "شغال" else "مقفول"}\n" +
+                "أنوية الموبايل السريعة: ${bigCores()}"
     }
 
     private fun save() {
@@ -165,13 +164,23 @@ class GgSpeedActivity : AppCompatActivity() {
             "مش عارف أحفظ الإعدادات. جرّب تاني."
     }
 
-    private fun preset(backend: String, threads: Int, precision: String, memory: String, cache: Boolean) {
+    private fun preset(
+        backend: String, threads: Int, precision: String,
+        memory: String, mmap: Boolean, cache: Boolean
+    ) {
         val c = cfg ?: return
         c.backendType = backend
         c.threadNum = threads
         c.precision = precision
         c.memory = memory
+        c.useMmap = mmap
         c.promptCache = cache
+        save()
+    }
+
+    private fun cycleMmap() {
+        val c = cfg ?: return
+        c.useMmap = c.useMmap != true
         save()
     }
 

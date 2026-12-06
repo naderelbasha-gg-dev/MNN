@@ -241,6 +241,17 @@ data class ModelConfig(
             return getModelConfigDir(modelId) + "/custom_config.json"
         }
 
+        /** True when Nader's own custom_config.json sets this key, so his choice wins. */
+        fun hasCustomKey(modelId: String, key: String): Boolean {
+            return try {
+                val file = File(getExtraConfigFile(modelId))
+                if (!file.exists()) return false
+                JsonParser.parseString(file.readText()).asJsonObject.has(key)
+            } catch (e: Exception) {
+                false
+            }
+        }
+
         /** Delete custom_config.json so next load uses base config.json only (restores defaults). */
         fun deleteExtraConfig(modelId: String): Boolean {
             return try {

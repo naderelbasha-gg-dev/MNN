@@ -28,6 +28,7 @@ import com.alibaba.mnnllm.android.modelsettings.JinjaContext
 import com.alibaba.mnnllm.android.modelsettings.ModelConfig.Companion.loadConfig
 import com.alibaba.mnnllm.android.utils.FileSplitter
 import com.alibaba.mnnllm.android.qnn.QnnModule
+import com.alibaba.mnnllm.android.main.GgCpu
 class LlmSession (
     private val modelId: String,
     override var sessionId: String,
@@ -103,6 +104,11 @@ class LlmSession (
         }
         if (isQnn) {
             llmConfig.visualModel = "visual_qnn_${QnnModule.modelMiddleName()}.mnn"
+        }
+        // GG: a fixed thread count is wrong on most phones. When Nader has not picked a number
+        // himself, run on the phone's fast cores instead of whatever the model bundle shipped with.
+        if (!ModelConfig.hasCustomKey(modelId, "thread_num")) {
+            llmConfig.threadNum = GgCpu.bigCores()
         }
         // GG: give the assistant its persona when the prompt is still an app default.
         GgAssistant.applyIfDefault(llmConfig)
