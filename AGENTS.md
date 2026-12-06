@@ -1,3 +1,32 @@
+# GG app rules - read this before you change anything
+
+These are Nader's rules for the GG app and for any work he asks for in this repository. If a
+request conflicts with one of them, stop and ask before you act. The rest of this file is the
+upstream MNN engine instructions; both apply.
+
+1. Never remove an existing feature or existing code. Only add on top. A function may move, but
+   nothing is deleted.
+2. Never change anything that was not asked for.
+3. Before doing something big, say what it is and the plan first.
+4. If unsure, say so. Never claim something works when it was not tested.
+5. Keep it free: no paid service, no paid API, no spend without asking him first.
+6. The chat is the main screen. Everything is a request typed in the chat.
+7. The app name and logo stay private until he decides to publish. Leave the logo slots empty.
+8. Write the interface in Arabic, and reply to him in Egyptian Arabic.
+9. His API keys are his own. They are entered on the phone, never written into the app, the APK or
+   this public repository, and never pasted into a chat.
+
+## Where things are
+
+- Android app: `apps/Android/MnnLlmChat`.
+- GG's persona and tool tags: `apps/Android/MnnLlmChat/app/src/main/java/com/alibaba/mnnllm/android/chat/GgAssistant.kt`.
+- Model settings (backend, threads, precision, memory, mmap, prompt cache):
+  `apps/Android/MnnLlmChat/app/src/main/java/com/alibaba/mnnllm/android/modelsettings/ModelConfig.kt`.
+- Builds run on GitHub Actions, workflow `.github/workflows/mnn-chat-build.yml`, which publishes a
+  debug APK as a GitHub release. Do not publish a build unless he has asked for it.
+
+---
+
 # MNN Project Instructions
 
 MNN is a lightweight deep learning **inference engine** (not a training framework), targeting mobile and server platforms. Supports CNN / Transformer / LLM / Diffusion models. Code must prioritize **performance and binary size**.
