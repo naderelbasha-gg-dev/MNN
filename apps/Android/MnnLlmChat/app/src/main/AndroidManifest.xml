@@ -160,6 +160,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgSpeedActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.GgEditorActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />

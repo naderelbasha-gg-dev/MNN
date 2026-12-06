@@ -38,6 +38,8 @@ public:
     const MNN::Transformer::LlmContext *
     Response(const std::string &prompt, const std::function<bool(const std::string &, bool is_eop)> &on_progress);
     void SetMaxNewTokens(int i);
+    /** Keep the conversation between Response() calls so the next turn extends the last. */
+    void setKeepHistory(bool keep) { keep_history_ = keep; }
 
     void setSystemPrompt(std::string system_prompt);
 

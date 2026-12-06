@@ -97,6 +97,7 @@ class GgMoreActivity : AppCompatActivity() {
         btn("GG code editor") { startActivity(Intent(this, GgEditorActivity::class.java)) }
         btn("Notes search") { startActivity(Intent(this, NotesSearchActivity::class.java)) }
         btn("Model compare") { startActivity(Intent(this, QuantCompareActivity::class.java)) }
+        btn("سرعة جي جي (توكن/ثانية)") { startActivity(Intent(this, GgSpeedActivity::class.java)) }
         btn("Page reader") { startActivity(Intent(this, PageReaderActivity::class.java)) }
         btn("Cloud provider") { startActivity(Intent(this, CloudPickerActivity::class.java)) }
         btn("Add your own model") { startActivity(Intent(this, AddModelActivity::class.java)) }

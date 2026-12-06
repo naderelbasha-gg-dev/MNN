@@ -160,6 +160,9 @@ JNIEXPORT jobject JNICALL Java_com_alibaba_mnnllm_android_llm_LlmSession_submitN
                               env->NewStringUTF("Failed, Chat is not ready!"));
         return hashMap;
     }
+    // GG: honour the caller's keep-history flag. It used to be accepted and then dropped, so the
+    // engine reset the conversation to the system prompt on every single turn.
+    llm->setKeepHistory(keepHistory == JNI_TRUE);
     const char *input_str = env->GetStringUTFChars(inputStr, nullptr);
     jclass progressListenerClass = env->GetObjectClass(progressListener);
     jmethodID onProgressMethod = env->GetMethodID(progressListenerClass, "onProgress",

@@ -968,6 +968,8 @@ class ChatActivity : AppCompatActivity() {
             }
         }
         
+        // GG: keep the engine's own numbers so the speed screen can show them.
+        GgSpeed.record(modelId, benchMarkResult)
         recentItem.benchmarkInfo = ModelUtils.generateBenchMarkString(benchMarkResult)
         chatListComponent.updateAssistantResponse(recentItem)
         GgVoice.maybeSpeak(this, recentItem.displayText ?: recentItem.text)

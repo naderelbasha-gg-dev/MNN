@@ -48,7 +48,9 @@ class LlmSession (
     @Volatile
     private var releaseRequested = false
 
-    private var keepHistory = false
+    // GG: keep the conversation inside the engine between turns, so a follow-up question
+    // still has the earlier answers and only the new message has to be prefilled.
+    private var keepHistory = true
 
     private var isQnn = false
 
@@ -108,6 +110,10 @@ class LlmSession (
         GgMemory.appendToPrompt(ApplicationProvider.get(), llmConfig)
         GgAgents.appendToPrompt(ApplicationProvider.get(), llmConfig)
         GgApis.appendToPrompt(ApplicationProvider.get(), llmConfig)
+        // GG: reuse the prompt cache. It only pays off together with keep_history: the engine
+        // reuses KV when the previous prompt is a strict prefix of the new one, which needs the
+        // history kept. Both are needed, so both are set here.
+        llmConfig.promptCache = true
         Log.d(TAG, "MNN_DEBUG load initNative")
         nativePtr = initNative(
                 configPath,
