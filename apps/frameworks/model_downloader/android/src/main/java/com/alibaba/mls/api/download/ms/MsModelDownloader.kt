@@ -269,9 +269,12 @@ class MsModelDownloader(override var callback: ModelRepoDownloadCallback?,
             fileDownloadTask.fileMetadata!!.size = subFile.Size
             fileDownloadTask.fileMetadata!!.etag = subFile.Sha256
             fileDownloadTask.etag = subFile.Sha256
-            fileDownloadTask.blobPath = File(storageFolder, "blobs/" + subFile.Sha256)
+            // Same guard as the Hugging Face side: a file with no hash must not become "blobs/null".
+            val blobKey = if (!subFile.Sha256.isNullOrBlank()) subFile.Sha256!!
+                else ModelFileKey.forPath(subFile.Path, subFile.Size)
+            fileDownloadTask.blobPath = File(storageFolder, "blobs/" + blobKey)
             fileDownloadTask.blobPathIncomplete =
-                File(storageFolder, "blobs/" + subFile.Sha256 + ".incomplete")
+                File(storageFolder, "blobs/" + blobKey + ".incomplete")
             fileDownloadTask.pointerPath = File(parentPointerPath, subFile.Path)
             fileDownloadTask.downloadedSize =
                 if (fileDownloadTask.blobPath!!.exists()) fileDownloadTask.blobPath!!.length() else (if (fileDownloadTask.blobPathIncomplete!!.exists()) fileDownloadTask.blobPathIncomplete!!.length() else 0)

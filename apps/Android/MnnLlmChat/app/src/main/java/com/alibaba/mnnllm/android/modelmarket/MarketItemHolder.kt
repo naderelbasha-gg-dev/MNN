@@ -241,10 +241,7 @@ class MarketItemHolder(
             
             DownloadState.FAILED -> {
                 Log.d(TAG, "Binding FAILED state for model: ${modelMarketItem.modelId}")
-                tvStatus.resources.getString(
-                    R.string.download_failed_click_retry,
-                    downloadInfo.errorMessage
-                )
+                GgDownloadText.reason(downloadInfo.errorMessage)
             }
             
             DownloadState.PAUSED -> {

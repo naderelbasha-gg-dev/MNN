@@ -6,6 +6,10 @@ class HfRepoInfo {
     class SiblingItem {
         @JvmField
         var rfilename: String? = null
+
+        // Real content size from the repo tree, used when the file answer has no size header.
+        @JvmField
+        var size: Long = 0
     }
 
     // Getters and Setters

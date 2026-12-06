@@ -297,7 +297,7 @@ class ModelMarketViewModel(application: Application) : AndroidViewModel(applicat
     override fun onDownloadFailed(modelId: String, e: Exception) {
         Log.d(TAG, "[onDownloadFailed] Received for modelId: $modelId, error: ${e.message}")
         mainHandler.post {
-            android.widget.Toast.makeText(getApplication<Application>(), "Download failed: " + (e.message ?: e.toString()).take(300), android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(getApplication<Application>(), GgDownloadText.reason(e.message ?: e.toString()), android.widget.Toast.LENGTH_LONG).show()
             val wrapper = allModels.find { it.modelMarketItem.modelId == modelId }
             if (wrapper != null) {
                 Log.d(TAG, "[onDownloadFailed] Found wrapper for $modelId. Updating info.")

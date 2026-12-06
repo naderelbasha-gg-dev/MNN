@@ -16,10 +16,15 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 class ModelFileDownloader {
+    // A big model file can sit still for a while on mobile data: OkHttp's default read timeout is
+    // only 10 seconds, which killed long downloads. Redirects are followed here because Hugging
+    // Face answers a file request with a 302/307 to its CDN, sometimes with a relative Location.
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false) //                .addInterceptor(OkHttpUtils.createLoggingInterceptor())
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true) //                .addInterceptor(OkHttpUtils.createLoggingInterceptor())
         .build()
 
     @Throws(FileDownloadException::class, DownloadPausedException::class, IOException::class)
@@ -83,8 +88,8 @@ class ModelFileDownloader {
                 fileDownloadTask.downloadedSize = 0
             }
         }
-        if (fileDownloadTask.downloadedSize >= expectedSize) {
-            if (validate(fileDownloadTask, incompletePath)) {
+        if (expectedSize > 0 && fileDownloadTask.downloadedSize >= expectedSize) {
+            if (validate(fileDownloadTask, incompletePath) && incompletePath.length() == expectedSize) {
                 moveWithPermissions(incompletePath, destinationPath)
                 return
             } else {
@@ -107,9 +112,14 @@ class ModelFileDownloader {
                         )
                     )
                 }
-                // Handle all redirect status codes (301, 302, 303, 307, 308)
+                // Handle all redirect status codes (301, 302, 303, 307, 308). Some servers answer
+                // with a relative Location and some send none at all: the old code crashed on both.
                 if (response.code in 301..308) {
-                    theUrlToDownload = response.header("Location")!!
+                    val location = response.header("Location")
+                    if (location.isNullOrEmpty()) {
+                        throw FileDownloadException("HTTP " + response.code + " with no Location")
+                    }
+                    theUrlToDownload = resolveUrl(response.request.url.toString(), location)
                 }
             }
         } catch (e: IOException) {
@@ -120,7 +130,7 @@ class ModelFileDownloader {
             "downloadToTmpAndMove urlToDownload: $theUrlToDownload to file: $incompletePath to destination: $destinationPath"
         )
         val maxRetry = 10
-        if (fileDownloadTask.downloadedSize < expectedSize) {
+        if (expectedSize <= 0 || fileDownloadTask.downloadedSize < expectedSize) {
             for (i in 0 until maxRetry) {
                 try {
                     Log.d(
@@ -160,12 +170,33 @@ class ModelFileDownloader {
                 }
             }
         }
-        if (validate(fileDownloadTask, incompletePath)) {
-            moveWithPermissions(incompletePath, destinationPath)
-        } else {
+        if (!validate(fileDownloadTask, incompletePath)) {
+            // The old code deleted a file that failed its check and carried on, so a download ended
+            // as "done" with files missing. Stop with a reason the screen can show instead.
             incompletePath.delete()
             fileDownloadTask.downloadedSize = 0
+            throw FileDownloadException("File check failed for " + fileName + ": the downloaded file is not the file the server described.")
         }
+        if (expectedSize > 0 && incompletePath.length() != expectedSize) {
+            val got = incompletePath.length()
+            incompletePath.delete()
+            fileDownloadTask.downloadedSize = 0
+            throw FileDownloadException("Downloaded " + got + " of " + expectedSize + " bytes for " + fileName)
+        }
+        moveWithPermissions(incompletePath, destinationPath)
+    }
+
+    /** A redirect Location can be a relative path; make it a full address or say so. */
+    private fun resolveUrl(base: String, location: String): String {
+        val resolved = try {
+            java.net.URL(java.net.URL(base), location).toString()
+        } catch (e: Exception) {
+            location
+        }
+        if (!resolved.startsWith("http://") && !resolved.startsWith("https://")) {
+            throw FileDownloadException("Redirect to an address the app cannot open: " + location.take(120))
+        }
+        return resolved
     }
 
     @Throws(FileDownloadException::class, DownloadPausedException::class)
@@ -181,7 +212,7 @@ class ModelFileDownloader {
             .url(url)
             .get()
             .header("Accept-Encoding", "identity")
-        if (fileDownloadTask.downloadedSize >= expectedSize) {
+        if (expectedSize > 0 && fileDownloadTask.downloadedSize >= expectedSize) {
             return
         }
         var downloadedBytes = fileDownloadTask.downloadedSize
@@ -227,7 +258,7 @@ class ModelFileDownloader {
                         }
                 } else {
                     Log.e(TAG, "downloadChunk error HfApiException " + response.code)
-                    throw FileDownloadException("HTTP error: ${response.code}")
+                    throw FileDownloadException("HTTP error: ${response.code} for " + url.take(120))
                 }
             }
         } catch (e: IOException) {

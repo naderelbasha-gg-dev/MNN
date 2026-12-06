@@ -17,6 +17,7 @@ import com.alibaba.mls.api.download.FileDownloadTask
 
 import com.alibaba.mls.api.download.ModelFileDownloader
 import com.alibaba.mls.api.download.ModelFileDownloader.FileDownloadListener
+import com.alibaba.mls.api.download.ModelFileKey
 import com.alibaba.mls.api.download.ModelRepoDownloader
 import com.alibaba.mls.api.download.hf.HfFileMetadataUtils.getFileMetadata
 import com.alibaba.mls.api.HfApiClient
@@ -92,6 +93,7 @@ class HfModelDownloader(override var callback: ModelRepoDownloadCallback?,
                         if (item.type == "file" && item.path != null) {
                             val sibling = HfRepoInfo.SiblingItem()
                             sibling.rfilename = item.path
+                            sibling.size = item.getActualSize()
                             repoInfo.addSibling(sibling)
                         }
                     }
@@ -293,10 +295,18 @@ class HfModelDownloader(override var callback: ModelRepoDownloadCallback?,
             val fileDownloadTask = FileDownloadTask()
             fileDownloadTask.relativePath = subFile.rfilename
             fileDownloadTask.fileMetadata = metaData
+            // The size header can be missing on a redirected file, or be the redirect body's own
+            // length. The repo tree size is the real content size, so take the bigger of the two.
+            val expectedSize = maxOf(metaData.size, subFile.size)
+            if (expectedSize > 0) metaData.size = expectedSize
+            // A file with no etag used to be stored as "blobs/null", so every such file shared one
+            // blob and the model folder filled with copies of the first small file.
+            val blobKey = if (!metaData.etag.isNullOrBlank()) metaData.etag!!
+                else ModelFileKey.forPath(subFile.rfilename, expectedSize)
             fileDownloadTask.etag = metaData.etag
-            fileDownloadTask.blobPath = File(storageFolder, "blobs/" + metaData.etag)
+            fileDownloadTask.blobPath = File(storageFolder, "blobs/" + blobKey)
             fileDownloadTask.blobPathIncomplete =
-                File(storageFolder, "blobs/" + metaData.etag + ".incomplete")
+                File(storageFolder, "blobs/" + blobKey + ".incomplete")
             fileDownloadTask.pointerPath = File(parentPointerPath, subFile.rfilename)
             fileDownloadTask.downloadedSize =
                 if (fileDownloadTask.blobPath!!.exists()) fileDownloadTask.blobPath!!.length() else (if (fileDownloadTask.blobPathIncomplete!!.exists()) fileDownloadTask.blobPathIncomplete!!.length() else 0)
