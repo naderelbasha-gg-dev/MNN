@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.math.PI
 import kotlin.math.cos
@@ -39,14 +40,23 @@ class CoreHomeActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val pad = (20 * density).toInt()
 
-        val root = FrameLayout(this)
+        // The core keeps a fixed height and the button list scrolls under it. Before this the whole
+        // list was pinned to the bottom of the screen, so with this many buttons the first ones were
+        // pushed past the top edge and the first button could not be reached at all.
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.parseColor("#05070A"))
-        root.addView(CoreView(this), FrameLayout.LayoutParams(
+
+        val coreBox = FrameLayout(this)
+        val screenH = resources.displayMetrics.heightPixels
+        coreBox.addView(CoreView(this), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(coreBox, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (screenH * 0.42f).toInt()))
 
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.VERTICAL
-        bar.setPadding(pad, 0, pad, pad * 2)
+        bar.setPadding(pad, pad / 2, pad, pad * 2)
 
         fun btn(label: String, primary: Boolean, action: () -> Unit) {
             val b = Button(this)
@@ -84,10 +94,12 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Device check", false) { startActivity(Intent(this, DeviceCheckActivity::class.java)) }
         btn("Brain setup (download and chat)", false) { startActivity(Intent(this, BrainSetupActivity::class.java)) }
 
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-        lp.gravity = Gravity.BOTTOM
-        root.addView(bar, lp)
+        val scroll = ScrollView(this)
+        scroll.isFillViewport = true
+        scroll.addView(bar, ScrollView.LayoutParams(
+            ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
     }
 
