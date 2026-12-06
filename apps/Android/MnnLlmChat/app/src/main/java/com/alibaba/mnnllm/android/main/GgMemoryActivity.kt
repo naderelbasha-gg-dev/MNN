@@ -81,6 +81,7 @@ class GgMemoryActivity : AppCompatActivity() {
         root.addView(addBtn)
 
         setContentView(root)
+        GgInsets.padTopBottom(root)
         refresh()
     }
 

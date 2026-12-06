@@ -60,6 +60,7 @@ class GgAgentsActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
+        GgInsets.padTopBottom(root)
         refresh()
     }
 

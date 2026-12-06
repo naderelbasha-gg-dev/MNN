@@ -106,5 +106,6 @@ class GgMoreActivity : AppCompatActivity() {
         scroll.isFillViewport = true
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
     }
 }

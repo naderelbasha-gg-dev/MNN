@@ -52,5 +52,6 @@ class RadarLogActivity : AppCompatActivity() {
         b.setOnClickListener { RadarLog.clear(this); render() }
         root.addView(b)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 }

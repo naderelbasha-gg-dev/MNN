@@ -100,5 +100,6 @@ class CloudPickerActivity : AppCompatActivity() {
             }.start()
         }
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 }

@@ -118,6 +118,7 @@ class GgSetupActivity : AppCompatActivity() {
         tv("The unrestricted brain is a community model with refusals removed. It answers more, but is less accurate and not official. GG's own limits (no spending, no scanning other people's networks, no password cracking) stay on whichever brain you pick.", 11f, dim)
 
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
         refresh()
     }
 

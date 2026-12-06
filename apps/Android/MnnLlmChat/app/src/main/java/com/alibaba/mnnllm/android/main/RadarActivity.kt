@@ -126,6 +126,7 @@ class RadarActivity : AppCompatActivity() {
         list = LinearLayout(this); list.orientation = LinearLayout.VERTICAL
         root.addView(list)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
         refresh()
     }
 

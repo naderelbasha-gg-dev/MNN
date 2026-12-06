@@ -1,5 +1,6 @@
 package com.alibaba.mnnllm.android.main
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -39,6 +40,7 @@ class BrainSetupActivity : AppCompatActivity() {
     private val txt = Color.parseColor("#F2EBD3")
     private val dim = Color.parseColor("#CFC6A8")
     private lateinit var info: TextView
+    private lateinit var detail: TextView
     private lateinit var status: TextView
     private lateinit var bar: ProgressBar
     private lateinit var go: Button
@@ -69,39 +71,50 @@ class BrainSetupActivity : AppCompatActivity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.parseColor("#05070A"))
-        root.setPadding(pad, pad * 2, pad, pad)
+        root.setPadding(pad, pad, pad, pad)
         fun tv(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
             val t = TextView(this); t.text = s; t.textSize = size; t.setTextColor(color)
             if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD)
             t.setPadding(0, pad / 4, 0, pad / 4); root.addView(t); return t
         }
+        // A disabled button has to look disabled: "Start chatting" used to look tappable with no model.
+        val enabledStates = arrayOf(intArrayOf(android.R.attr.state_enabled), intArrayOf())
         fun btn(label: String, primary: Boolean, a: () -> Unit): Button {
             val b = Button(this); b.text = label; b.isAllCaps = false
-            b.setTextColor(if (primary) Color.BLACK else gold)
+            val textOn = if (primary) Color.BLACK else gold
+            val textOff = if (primary) Color.parseColor("#4A4020") else Color.parseColor("#5C5340")
+            b.setTextColor(ColorStateList(enabledStates, intArrayOf(textOn, textOff)))
             b.setBackgroundColor(if (primary) gold else Color.parseColor("#1C1A14"))
+            val bgOn = if (primary) gold else Color.parseColor("#1C1A14")
+            val bgOff = if (primary) Color.parseColor("#3A3016") else Color.parseColor("#121110")
+            b.backgroundTintList = ColorStateList(enabledStates, intArrayOf(bgOn, bgOff))
             b.setOnClickListener { a() }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.topMargin = pad / 4; root.addView(b, lp); return b
         }
         tv("Brain setup", 24f, gold, true)
-        tv("Downloads an official model once, runs fully on this phone afterwards. Nothing downloads until you tap Download.", 13f, dim)
-        info = tv("", 15f, txt)
-        btn("Choose: all-round (2.96 GB)", false) { if (!started) { sel = 0; refresh() } }
-        btn("Choose: lighter (1.24 GB)", false) { if (!started) { sel = 1; refresh() } }
-        btn("Choose: unrestricted, weaker (2.52 GB)", false) { if (!started) { sel = 2; refresh() } }
-        btn("Choose: coding, small (0.88 GB)", false) { if (!started) { sel = 3; refresh() } }
-        btn("Choose: coding, strong (5.5 GB)", false) { if (!started) { sel = 4; refresh() } }
+        tv("Downloads one model once, then runs fully on this phone. Nothing downloads until you tap Download.", 13f, dim)
+        info = tv("", 16f, txt)
+        btn("Choose: all-round (" + gb(brains[0].bytes) + ")", false) { if (!started) { sel = 0; refresh() } }
+        btn("Choose: lighter (" + gb(brains[1].bytes) + ")", false) { if (!started) { sel = 1; refresh() } }
+        btn("Choose: unrestricted, weaker (" + gb(brains[2].bytes) + ")", false) { if (!started) { sel = 2; refresh() } }
+        btn("Choose: coding, small (" + gb(brains[3].bytes) + ")", false) { if (!started) { sel = 3; refresh() } }
+        btn("Choose: coding, strong (" + gb(brains[4].bytes) + ")", false) { if (!started) { sel = 4; refresh() } }
+        // The buttons that do something come before the long description, so Download is on screen
+        // without scrolling.
+        go = btn("Download", true) { startDownload() }
+        start = btn("Start chatting with it", true) { startChat() }
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         bar.max = 1000
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         status = tv("", 14f, txt)
-        go = btn("Download", true) { startDownload() }
-        start = btn("Start chatting with it", true) { startChat() }
         btn("Download source: Hugging Face", false) { MainSettings.setDownloadProvider(this, ModelSources.sourceHuffingFace); status.text = "Source set to Hugging Face. Tap Download."; holdUntil = System.currentTimeMillis() + 20000 }
         btn("Download source: ModelScope", false) { MainSettings.setDownloadProvider(this, ModelSources.sourceModelScope); status.text = "Source set to ModelScope. Tap Download."; holdUntil = System.currentTimeMillis() + 20000 }
         btn("Test connection", false) { testConnection() }
         btn("Pause download", false) { runCatching { ModelDownloadManager.getInstance(this).pauseDownload(modelId()) } }
+        detail = tv("", 13f, dim)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
         sel = intent.getIntExtra("sel", 0).coerceIn(0, brains.size - 1)
         refresh()
         if (intent.getBooleanExtra("auto", false)) {
@@ -162,9 +175,13 @@ class BrainSetupActivity : AppCompatActivity() {
 
     private fun mb(b: Long) = "%.0f MB".format(b / 1048576.0)
 
+    /** One size format for the whole screen, so a model never shows two different numbers. */
+    private fun gb(bytes: Long) = "%.2f GB".format(bytes / 1073741824.0)
+
     private fun refresh() {
         val b = brains[sel]
-        info.text = "${b.name}\n%.2f GB. ${b.line}".format(b.bytes / 1073741824.0)
+        info.text = b.name + "  ·  " + gb(b.bytes)
+        detail.text = b.line
         val di = runCatching { ModelDownloadManager.getInstance(this).getDownloadInfo(modelId()) }.getOrNull()
         val st = di?.downloadState ?: DownloadState.NOT_START
         bar.progress = ((di?.progress ?: 0.0) * 1000).toInt().coerceIn(0, 1000)
@@ -180,7 +197,7 @@ class BrainSetupActivity : AppCompatActivity() {
                 status.text = "Download failed: ${di?.errorMessage ?: di?.errorException?.let { it.javaClass.simpleName + ": " + it.message } ?: "no reason given"}"
             }
             DownloadState.DOWNLOAD_PAUSED -> { started = false; go.isEnabled = true; go.text = "Resume download"; status.text = "Paused at %.1f%%.".format((di?.progress ?: 0.0) * 100) }
-            else -> { if (!started) { go.isEnabled = true; go.text = "Download (${"%.2f".format(b.bytes / 1073741824.0)} GB)"; status.text = "Not downloaded yet." } }
+            else -> { if (!started) { go.isEnabled = true; go.text = "Download (" + gb(b.bytes) + ")"; status.text = "Not downloaded yet." } }
         }
     }
 }

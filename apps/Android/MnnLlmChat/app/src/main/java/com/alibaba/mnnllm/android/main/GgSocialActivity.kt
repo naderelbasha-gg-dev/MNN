@@ -120,6 +120,7 @@ class GgSocialActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(bar)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
     }
 
     private fun copy(text: String) {

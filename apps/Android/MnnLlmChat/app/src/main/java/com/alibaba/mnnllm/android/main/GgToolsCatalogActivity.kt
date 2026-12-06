@@ -73,6 +73,7 @@ class GgToolsCatalogActivity : AppCompatActivity() {
             }
         }
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private fun install() {

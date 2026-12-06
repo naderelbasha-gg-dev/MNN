@@ -137,6 +137,7 @@ class DeviceCheckActivity : AppCompatActivity() {
         scroll.setBackgroundColor(Color.BLACK)
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
 
         // Short CPU test on a background thread (about 1.5 seconds, single thread).
         Thread {

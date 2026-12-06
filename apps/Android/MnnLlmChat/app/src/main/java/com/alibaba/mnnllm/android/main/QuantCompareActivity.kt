@@ -66,6 +66,7 @@ class QuantCompareActivity : AppCompatActivity() {
         runBtn.isEnabled = names.size >= 2
         out = tv("", 14f, txt); out.setTextIsSelectable(true)
         val sv = ScrollView(this); sv.setBackgroundColor(Color.BLACK); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private fun go() {

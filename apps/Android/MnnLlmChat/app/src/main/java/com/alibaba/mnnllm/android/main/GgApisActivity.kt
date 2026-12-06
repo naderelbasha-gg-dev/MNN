@@ -83,6 +83,7 @@ class GgApisActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
         refresh()
     }
 

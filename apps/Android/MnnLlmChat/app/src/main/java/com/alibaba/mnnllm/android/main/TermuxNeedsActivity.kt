@@ -137,6 +137,7 @@ class TermuxNeedsActivity : AppCompatActivity() {
         }
         tv("Not listed on purpose: scanning or cracking tools, and Kali. They are blocked in this app.", 12f, dim)
         val sv = ScrollView(this); sv.setBackgroundColor(Color.BLACK); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private fun audit(cmd: String, result: String) {

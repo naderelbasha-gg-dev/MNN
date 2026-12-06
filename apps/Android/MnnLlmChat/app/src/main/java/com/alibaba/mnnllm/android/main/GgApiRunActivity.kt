@@ -54,6 +54,7 @@ class GgApiRunActivity : AppCompatActivity() {
         if (entry == null) {
             root.addView(tv("الواجهة \"$name\" مش محفوظة. ضيفها الأول من شاشة GG APIs.", 14f, Color.WHITE))
             setContentView(root)
+            GgInsets.padTopBottom(root)
             return
         }
         root.addView(tv("الواجهة: " + entry.name, 15f, Color.WHITE))
@@ -78,6 +79,7 @@ class GgApiRunActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
 
         // Opened from a GG run button: that tap was the approval, so run now.
         if (intent.getBooleanExtra("gg_autorun", false)) {

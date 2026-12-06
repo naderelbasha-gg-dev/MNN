@@ -65,6 +65,7 @@ class GgServerActivity : AppCompatActivity() {
         status = tv("Route now: " + GgServer.route(this), 13f, txt)
         tv("Typed commands (/run, /search and the others) still run on the phone and are not sent to the server. The existing Local/Cloud toggle in the chat menu is unchanged. Plain http is allowed for your own network, so use it only on a network you trust.", 11f, dim)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private fun save(route: String?) {

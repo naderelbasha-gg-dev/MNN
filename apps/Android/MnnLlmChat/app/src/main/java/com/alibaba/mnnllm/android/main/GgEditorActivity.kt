@@ -143,6 +143,7 @@ class GgEditorActivity : AppCompatActivity() {
         tv("Not VS Code: no line numbers, no completion. Run supports Python and JavaScript (needs python or node installed in Termux). Files are the ones you pick with Open. Nothing is sent anywhere unless you tap a button.", 11f, dim)
 
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
         handler.post(hl)
         updateStatus()
     }

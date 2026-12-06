@@ -75,6 +75,7 @@ class PageReaderActivity : AppCompatActivity() {
         tv("Page text", 16f, gold, true)
         pageView = tv("", 13f, txt)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
 
         // Opened from a GG button with a page to read: the tap was the
         // approval, so fill it in and fetch right away.

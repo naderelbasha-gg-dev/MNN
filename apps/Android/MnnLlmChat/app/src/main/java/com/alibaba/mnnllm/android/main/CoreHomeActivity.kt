@@ -82,6 +82,7 @@ class CoreHomeActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        GgInsets.padTopBottom(scroll)
     }
 
     private class CoreView(context: Context) : View(context) {

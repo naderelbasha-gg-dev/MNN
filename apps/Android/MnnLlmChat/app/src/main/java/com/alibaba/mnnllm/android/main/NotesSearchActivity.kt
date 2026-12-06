@@ -80,6 +80,7 @@ class NotesSearchActivity : AppCompatActivity() {
         results = LinearLayout(this); results.orientation = LinearLayout.VERTICAL; root.addView(results)
         status.text = notes.size.toString() + " notes saved."
         val sv = ScrollView(this); sv.setBackgroundColor(Color.BLACK); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private fun card(text: String, mono: Boolean = false, onDelete: (() -> Unit)? = null) {

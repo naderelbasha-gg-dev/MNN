@@ -66,6 +66,7 @@ class AddModelActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
     }
 
     private fun copyTree(tree: Uri) {

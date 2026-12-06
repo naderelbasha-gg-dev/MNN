@@ -74,6 +74,7 @@ class LeakCheckActivity : AppCompatActivity() {
             "Treat the number as already public. Useful steps: ask your carrier for a SIM lock or port-out PIN, move account logins from text-message codes to an authenticator app, and be careful with unexpected texts and calls.", 13f, txt)
         tv("A result of \"not found\" only means the address is not in this one list. It does not prove it was never leaked.", 12f, dim)
         val sv = ScrollView(this); sv.addView(root); setContentView(sv)
+        GgInsets.padTopBottom(sv)
     }
 
     private var busy = false

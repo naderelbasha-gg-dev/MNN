@@ -171,6 +171,7 @@ class TermuxHelperActivity : AppCompatActivity() {
         scroll.setBackgroundColor(Color.BLACK)
         scroll.addView(root)
         setContentView(scroll)
+        GgInsets.padTopBottom(scroll)
 
         loadModels()
     }
