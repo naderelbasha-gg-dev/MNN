@@ -551,6 +551,10 @@ class ChatActivity : AppCompatActivity() {
         } else if (item.itemId == R.id.realtime_audio_playback) {
             item.setChecked(!item.isChecked)
             setRealTimeAudioPlayback(item.isChecked)
+        } else if (item.itemId == R.id.menu_item_gg_hub) {
+            startActivity(
+                Intent(this, com.alibaba.mnnllm.android.main.GgMoreActivity::class.java)
+            )
         } else if (item.itemId == android.R.id.home) {
             finish()
         } else if (item.itemId == R.id.menu_item_model_settings) {

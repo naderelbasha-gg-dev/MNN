@@ -53,6 +53,32 @@ class GgMoreActivity : AppCompatActivity() {
 
         tv("المزيد", 24f, gold, true)
         tv("كل الشاشات التانية موجودة هنا. مفيش حاجة اتشالت، كل زرار بيفتح نفس الشاشة زي الأول.", 13f, dim)
+        // الشات هو الشاشة الرئيسية. المفتاح ده موجود عشان نادر يقدر يقفله.
+        val prefs = getSharedPreferences("gg_prefs", MODE_PRIVATE)
+        val chatFirst = Button(this)
+        chatFirst.isAllCaps = false
+        chatFirst.setTextColor(gold)
+        chatFirst.setBackgroundColor(Color.parseColor("#1C1A14"))
+        fun refreshChatFirst() {
+            chatFirst.text = if (prefs.getBoolean("chat_first", true))
+                "الشات أول ما التطبيق يفتح: شغال (دوس تقفله)"
+            else
+                "الشات أول ما التطبيق يفتح: مقفول (دوس تشغله)"
+        }
+        refreshChatFirst()
+        chatFirst.setOnClickListener {
+            prefs.edit().putBoolean("chat_first", !prefs.getBoolean("chat_first", true)).apply()
+            refreshChatFirst()
+        }
+        val cfLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        cfLp.topMargin = pad / 3
+        root.addView(chatFirst, cfLp)
+
+        btn("الصفحة الرئيسية (الكور)") { startActivity(Intent(this, CoreHomeActivity::class.java)) }
+        btn("إعدادات التطبيق") {
+            startActivity(Intent(this, com.alibaba.mnnllm.android.mainsettings.MainSettingsActivity::class.java))
+        }
 
         btn("Termux helper") { startActivity(Intent(this, TermuxHelperActivity::class.java)) }
         btn("Radar") { startActivity(Intent(this, RadarActivity::class.java)) }

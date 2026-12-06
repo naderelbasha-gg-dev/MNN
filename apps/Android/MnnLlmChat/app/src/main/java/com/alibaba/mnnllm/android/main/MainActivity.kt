@@ -458,9 +458,15 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
             override fun handleOnBackPressed() {
                 if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
                     drawerLayout.closeDrawer(GravityCompat.START)
-                } else {
-                    finish()
+                    return
                 }
+                // GG: back never closes the app. It goes to the chat, which is the main screen.
+                if (ggOpenChat()) return
+                Toast.makeText(
+                    this@MainActivity,
+                    "الشات محتاج موديل. نزّل موديل الأول من السوق.",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         })
         
@@ -469,6 +475,7 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
         
         // Handle intent extras for navigation from notification
         handleIntentExtras(intent)
+        ggOpenChatOnLaunch()
 
         AnalyticsTracker.logAppOpen(this)
     }
@@ -517,6 +524,43 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
                 .replace(R.id.history_fragment_container, chatHistoryFragment!!)
                 .commitNow()
         }
+    }
+
+    // ---- GG: the chat is the main screen -------------------------------------
+    // On launch, and on back, the app goes to the chat with the downloaded model
+    // instead of closing. Nothing is removed: the model list is still reachable,
+    // and every other screen is under "إعدادات جي جي".
+    private val ggHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var ggOpenTries = 0
+
+    private fun ggPrefs() = getSharedPreferences("gg_prefs", MODE_PRIVATE)
+
+    private fun ggFirstModel(): Pair<String, String?>? {
+        val map = com.alibaba.mnnllm.android.modelist.ModelListManager.getModelIdModelMap()
+        val local = map.values.filter { !it.localPath.isNullOrEmpty() }
+        val pick = local.firstOrNull { !it.isBuiltin } ?: local.firstOrNull() ?: return null
+        val id = pick.modelId ?: return null
+        return id to pick.localPath
+    }
+
+    private fun ggOpenChat(): Boolean {
+        val found = ggFirstModel() ?: return false
+        ChatRouter.startRun(this, found.first, found.second, null)
+        return true
+    }
+
+    private fun ggOpenChatOnLaunch() {
+        if (!ggPrefs().getBoolean("chat_first", true)) return
+        if (intent?.getStringExtra(EXTRA_SELECT_TAB) != null) return
+        ggOpenTries = 0
+        ggHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                if (ggOpenChat()) return
+                ggOpenTries++
+                if (ggOpenTries < 4) ggHandler.postDelayed(this, 800)
+            }
+        }, 800)
     }
 
     private fun handleIntentExtras(intent: Intent?) {
