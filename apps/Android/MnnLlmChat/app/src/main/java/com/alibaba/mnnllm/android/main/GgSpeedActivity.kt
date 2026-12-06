@@ -5,6 +5,7 @@
 // Copyright (c) 2024 Alibaba Group Holding Limited All rights reserved.
 package com.alibaba.mnnllm.android.main
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -30,6 +31,7 @@ class GgSpeedActivity : AppCompatActivity() {
     private lateinit var live: TextView
     private lateinit var current: TextView
     private lateinit var note: TextView
+    private lateinit var mmapWarn: TextView
     private var cfg: ModelConfig? = null
     private var modelId: String? = null
 
@@ -89,16 +91,17 @@ class GgSpeedActivity : AppCompatActivity() {
         current = tv("", 14f, txt)
 
         tv("إعداد جاهز", 17f, gold, true)
-        btn("أسرع", true) { preset("cpu", bigCores(), "high", "normal", false, true) }
-        btn("متوازن") { preset("cpu", bigCores(), "high", "low", false, true) }
-        btn("أوفر رام") { preset("cpu", 4, "low", "low", true, true) }
+        btn("أسرع", true) { preset("cpu", bigCores(), "high", "normal", true) }
+        btn("متوازن") { preset("cpu", bigCores(), "high", "low", true) }
+        btn("أوفر رام") { preset("cpu", 4, "low", "low", true) }
 
         tv("تغيير بند بند", 17f, gold, true)
         btn("الباكند: بدّل") { cycleBackend() }
         btn("عدد الأنوية: بدّل") { cycleThreads() }
         btn("الدقة: بدّل") { cyclePrecision() }
         btn("وضع الذاكرة: بدّل") { cycleMemory() }
-        btn("mmap (وزن الموديل من التخزين): بدّل") { cycleMmap() }
+        btn("mmap: بدّل") { toggleMmap() }
+        mmapWarn = tv("لو قفلت mmap، وزن الموديل كله لازم يبقى في الرام. لو رام الموبايل مش كفاية، التطبيق هيقفل.", 13f, dim)
         btn("كاش البرومبت: بدّل") { toggleCache() }
 
         note = tv("", 13f, dim)
@@ -139,8 +142,7 @@ class GgSpeedActivity : AppCompatActivity() {
             return
         }
         showCurrent()
-        note.text = "أي تغيير هنا بيتحفظ للموديل ده، وبيتطبق لما تقفل الشات وتفتحه تاني.\n" +
-                "لو 'أسرع' خلّى التطبيق يقفل، ارجع لـ'أوفر رام': معناها إن الرام مش كفاية لوزن الموديل كله."
+        note.text = "أي تغيير هنا بيتحفظ للموديل ده، وبيتطبق لما تقفل الشات وتفتحه تاني."
         refreshLive()
     }
 
@@ -148,7 +150,7 @@ class GgSpeedActivity : AppCompatActivity() {
         val c = cfg ?: return
         current.text = "الباكند: ${c.backendType ?: "cpu"}  |  الأنوية: ${c.threadNum ?: bigCores()}\n" +
                 "الدقة: ${c.precision ?: "low"}  |  الذاكرة: ${c.memory ?: "low"}\n" +
-                "mmap: ${if (c.useMmap == true) "شغال" else "مقفول"}  |  " +
+                "mmap: ${if (mmapOff()) "مقفول (خطر)" else "شغال"}  |  " +
                 "كاش البرومبت: ${if (c.promptCache == true) "شغال" else "مقفول"}\n" +
                 "أنوية الموبايل السريعة: ${bigCores()}"
     }
@@ -164,24 +166,36 @@ class GgSpeedActivity : AppCompatActivity() {
             "مش عارف أحفظ الإعدادات. جرّب تاني."
     }
 
-    private fun preset(
-        backend: String, threads: Int, precision: String,
-        memory: String, mmap: Boolean, cache: Boolean
-    ) {
+    private fun preset(backend: String, threads: Int, precision: String, memory: String, cache: Boolean) {
         val c = cfg ?: return
         c.backendType = backend
         c.threadNum = threads
         c.precision = precision
         c.memory = memory
-        c.useMmap = mmap
+        // No preset ever turns mmap off. It is the one setting that can close the app on its own.
+        c.useMmap = true
         c.promptCache = cache
         save()
     }
 
-    private fun cycleMmap() {
-        val c = cfg ?: return
-        c.useMmap = c.useMmap != true
-        save()
+    private fun mmapOff(): Boolean =
+        getSharedPreferences("gg_speed", Context.MODE_PRIVATE).getBoolean("mmap_off", false)
+
+    private fun toggleMmap() {
+        val nowOff = !mmapOff()
+        getSharedPreferences("gg_speed", Context.MODE_PRIVATE).edit()
+            .putBoolean("mmap_off", nowOff).apply()
+        val c = cfg
+        if (c != null) {
+            c.useMmap = !nowOff
+            save()
+        } else {
+            showCurrent()
+        }
+        note.text = if (nowOff)
+            "mmap مقفول. ده ممكن يقفل التطبيق لو رام الموبايل مش كفاية. لو حصل، ارجع شغّله."
+        else
+            "mmap شغال تاني. اقفل الشات وافتحه عشان يتحمل بالإعداد ده."
     }
 
     private fun cycleBackend() {

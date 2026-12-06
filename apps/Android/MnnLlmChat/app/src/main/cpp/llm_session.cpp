@@ -249,6 +249,35 @@ const MNN::Transformer::LlmContext * LlmSession::Response(const std::string &pro
     if (!keep_history_) {
         history_.resize(1);
     }
+    // GG: cap the conversation. The KV cache costs about 144 KB for every token on this 4B, and
+    // nothing in the engine ever trims the history, so a long chat would grow until the phone kills
+    // the app. Keep the system prompt at index 0 and drop the oldest question/answer pairs. When
+    // the ceiling is hit we cut back to a low mark, so a trim is rare and the full re-prefill it
+    // forces is short.
+    if (keep_history_ && llm_ != nullptr && history_.size() > 3) {
+        const int kCeilingTokens = 3072;
+        const int kTrimToTokens = 1536;
+        auto approxTokens = [](const std::string& text) { return (int)(text.size() / 2 + 1); };
+        const int incoming = (int)llm_->tokenizer_encode(getUserString(prompt.c_str(), false, is_r1_)).size();
+        int total = lastSeqLen_ + incoming;
+        bool trimmed = false;
+        while (history_.size() > 3 && total > kCeilingTokens) {
+            total -= approxTokens(history_[1].second) + approxTokens(history_[2].second);
+            history_.erase(history_.begin() + 1);
+            history_.erase(history_.begin() + 1);
+            trimmed = true;
+        }
+        if (trimmed) {
+            while (history_.size() > 3 && total > kTrimToTokens) {
+                total -= approxTokens(history_[1].second) + approxTokens(history_[2].second);
+                history_.erase(history_.begin() + 1);
+                history_.erase(history_.begin() + 1);
+            }
+            // The prompt no longer starts where the cache does, so the next prefill is a full one.
+            lastSeqLen_ = 0;
+            MNN_DEBUG("GG history trimmed, now %zu messages, about %d tokens", history_.size(), total);
+        }
+    }
     int current_size = 0;
     stop_requested_ = false;
     generate_text_end_ = false;
@@ -321,6 +350,10 @@ const MNN::Transformer::LlmContext * LlmSession::Response(const std::string &pro
         llm_->generate(1);
         current_size++;
         resolveAndroidSteppingEop(llm_, stream_state, current_size, max_new_tokens_);
+    }
+    // GG: remember how many tokens the engine now holds, so the next turn knows when to trim.
+    if (const MNN::Transformer::LlmContext* ggCtx = llm_->getContext()) {
+        lastSeqLen_ = ggCtx->all_seq_len;
     }
     if (!stop_requested_ && enable_audio_output_) {
         llm_->generateWavform();

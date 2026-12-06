@@ -116,6 +116,12 @@ class LlmSession (
         GgMemory.appendToPrompt(ApplicationProvider.get(), llmConfig)
         GgAgents.appendToPrompt(ApplicationProvider.get(), llmConfig)
         GgApis.appendToPrompt(ApplicationProvider.get(), llmConfig)
+        // GG: mmap stays on. With it off, all 2.5 GB of weights have to sit in RAM at once, which
+        // closed the app on this phone. The speed screen is the only place that can turn it off,
+        // and it warns before it does.
+        llmConfig.useMmap = !ApplicationProvider.get()
+            .getSharedPreferences("gg_speed", android.content.Context.MODE_PRIVATE)
+            .getBoolean("mmap_off", false)
         // GG: reuse the prompt cache. It only pays off together with keep_history: the engine
         // reuses KV when the previous prompt is a strict prefix of the new one, which needs the
         // history kept. Both are needed, so both are set here.

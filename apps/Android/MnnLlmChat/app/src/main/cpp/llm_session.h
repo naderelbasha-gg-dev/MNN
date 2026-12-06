@@ -148,6 +148,8 @@ private:
     bool stop_requested_{false};
     bool generate_text_end_{false};
     bool keep_history_{true};
+    /** GG: tokens the engine currently holds in its KV cache, for the history cap. */
+    int lastSeqLen_{0};
     std::vector<float> waveform{};
     Llm* llm_{nullptr};
     bool model_loaded_{false};
