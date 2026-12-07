@@ -1,0 +1,54 @@
+name: arm64-inference-check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: machine
+        run: |
+          uname -m
+          nproc
+          free -m | head -2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: deps
+        run: |
+          set -e
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet MNN
+          python -c "import MNN; print('MNN', getattr(MNN, '__version__', '?'))"
+      - name: fetch model
+        run: |
+          set -e
+          mkdir -p /tmp/m
+          B=https://huggingface.co/taobao-mnn/Qwen3-0.6B-MNN/resolve/main
+          for f in config.json llm.mnn llm.mnn.json llm.mnn.weight llm_config.json tokenizer.mtok; do
+            curl -sSL -o /tmp/m/$f "$B/$f"
+          done
+          ls -l /tmp/m
+      - name: generate on arm64
+        run: |
+          python - <<'PY'
+          import time, traceback
+          try:
+              import MNN
+              print("MNN_VERSION>>>%s<<<" % getattr(MNN, "__version__", "?"))
+              import MNN.llm as llm
+              t0 = time.time()
+              m = llm.create("/tmp/m/config.json")
+              print("LOAD_SECONDS>>>%.1f<<<" % (time.time() - t0))
+              t1 = time.time()
+              out = ""
+              for chunk in m.response("اكتب جملة واحدة قصيرة عن القهوة"):
+                  out += chunk
+              print("GEN_SECONDS>>>%.1f<<<" % (time.time() - t1))
+              print("ANSWER>>>%s<<<" % out.strip()[:300])
+          except Exception:
+              traceback.print_exc()
+              print("ARM64_CHECK>>>FAILED<<<")
+          PY
