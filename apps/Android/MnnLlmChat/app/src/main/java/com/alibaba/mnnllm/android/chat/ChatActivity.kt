@@ -30,6 +30,7 @@ import com.alibaba.mnnllm.android.utils.FileUtils
 import com.alibaba.mnnllm.android.chat.chatlist.ChatListComponent
 import com.alibaba.mnnllm.android.chat.chatlist.ChatViewHolders
 import com.alibaba.mnnllm.android.chat.input.ChatInputComponent
+import com.alibaba.mnnllm.android.cloud.GgCloud
 import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.databinding.ActivityChatBinding
 import com.alibaba.mnnllm.android.llm.AudioDataListener
@@ -226,6 +227,7 @@ class ChatActivity : AppCompatActivity() {
             setOnStopGenerating{
                 GgSpeaker.stop()
                 GgTools.cancelAll()
+                GgCloud.requestStop()
                 chatPresenter.stopGenerate()
             }
         }
@@ -689,32 +691,77 @@ class ChatActivity : AppCompatActivity() {
     private fun showCloudSubtitle() {
         supportActionBar?.subtitle = if (cloudModeOn()) {
             "Cloud: " + com.alibaba.mnnllm.android.main.CloudProviders.byId(
-                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label
+                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label +
+                " · " + GgCloud.capLine(this)
         } else null
     }
 
-    /** Cloud mode: this one message goes to the provider he picked, with his own key, through the data wall. */
+    /**
+     * Cloud mode: the same chat, answered by the free cloud model he picked with his own key.
+     * The model can call the phone's own tools (search, images, video, generate, fetch, memory,
+     * Termux). Every call shows as a line in the bubble, a destructive command asks once first,
+     * and when there is no network the same message falls back to the local model with a note.
+     */
     private fun sendViaCloud(userData: ChatDataItem) {
         val q = userData.text ?: return
-        val id = com.alibaba.mnnllm.android.main.CloudProviders.selected(this)
+        if (!GgCloud.online(this)) {
+            android.widget.Toast.makeText(this, "مفيش نت، هرد بالموديل المحلي.", android.widget.Toast.LENGTH_LONG).show()
+            lifecycleScope.launch { handleSendMessage(userData) }
+            return
+        }
         chatListComponent.onStartSendMessage(userData)
         val item = chatListComponent.recentItem
         item?.loading = true
         item?.forceShowLoadingWithText = false
         setIsGenerating(true)
-        Thread {
-            val r = com.alibaba.mnnllm.android.main.CloudProviders.ask(
-                this, id, q, "You are a direct and concise assistant. Reply in the user's language.")
-            runOnUiThread {
-                if (item != null) {
-                    item.loading = false
-                    item.text = r
-                    item.displayText = r
-                    chatListComponent.updateAssistantResponse(item)
-                }
-                setIsGenerating(false)
-                GgVoice.maybeSpeak(this@ChatActivity, r)
+
+        val logs = StringBuilder()
+        fun paint(answer: String?) {
+            val body = logs.toString().trimEnd() + if (answer.isNullOrBlank()) "" else "\n\n" + answer
+            if (item != null) {
+                item.displayText = body.ifBlank { "…" }
+                item.text = body.ifBlank { "…" }
+                chatListComponent.updateAssistantResponse(item)
             }
+        }
+
+        val history = chatListComponent.getCurrentChatHistory().mapNotNull { h ->
+            val t = h.text ?: h.displayText
+            if (t.isNullOrBlank()) null
+            else GgCloud.Turn(if (h.type == ChatViewHolders.USER) "user" else "assistant", t)
+        }
+        val system = GgAssistant.GG_PROMPT + "\n" + GgMemory.promptBlock(this) +
+            "\nفي الوضع السحابي عندك أدوات حقيقية بتتنفذ على الموبايل: search_web و search_images و " +
+            "search_videos و generate_image و fetch_link و remember و run_termux. استخدمها بدل التاجات لما ينفع. " +
+            "الأمر الخطير بيسأل نادر قبل ما يتنفذ، فمتعتمدش عليه قبل ما تشوف نتيجته."
+
+        Thread {
+            GgCloud.run(
+                this@ChatActivity,
+                history,
+                system,
+                onLog = { line ->
+                    runOnUiThread {
+                        logs.append(line).append("\n")
+                        paint(null)
+                    }
+                },
+                onAnswer = { answer ->
+                    runOnUiThread {
+                        if (item != null) item.loading = false
+                        paint(answer)
+                        setIsGenerating(false)
+                        GgVoice.maybeSpeak(this@ChatActivity, answer)
+                    }
+                },
+                onError = { err ->
+                    runOnUiThread {
+                        if (item != null) item.loading = false
+                        logs.append("⚠️ ").append(err).append("\n")
+                        paint(null)
+                        setIsGenerating(false)
+                    }
+                })
         }.start()
     }
 
