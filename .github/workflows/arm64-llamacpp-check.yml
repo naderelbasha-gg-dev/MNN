@@ -39,7 +39,7 @@ jobs:
           fi
           D=$(dirname "$CLI")
           cd "$D" || exit 1
-          LD_LIBRARY_PATH="$D" timeout 600 ./llama-cli -m /tmp/q4.gguf -p "اكتب جملة واحدة قصيرة عن القهوة" -n 48 -t 4 -no-cnv --no-warmup --no-display-prompt > /tmp/lc.txt 2>&1
+          LD_LIBRARY_PATH="$D" timeout 600 ./llama-cli -m /tmp/q4.gguf -p "اكتب جملة واحدة قصيرة عن القهوة" -n 48 -t 4 -st > /tmp/lc.txt 2>&1
           RC=$?
           echo "---- llama.cpp output (rc=$RC) ----"
           tail -c 2500 /tmp/lc.txt
