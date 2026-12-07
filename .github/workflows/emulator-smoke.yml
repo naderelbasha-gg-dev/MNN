@@ -24,6 +24,11 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Make KVM accessible
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm
+          id
       - name: Cache the x86_64 MNN libs
         id: mnncache
         uses: actions/cache@v4
@@ -69,13 +74,165 @@ jobs:
           while read -r f; do curl -sL --retry 3 -o "/tmp/model/$(basename "$f")" "https://huggingface.co/taobao-mnn/Qwen3-0.6B-MNN/resolve/main/$f"; done < /tmp/files.txt
           du -sh /tmp/model
           ls -l /tmp/model
-      - name: Make KVM accessible and check acceleration
+      - name: Write the smoke test script
         run: |
-          sudo chmod 666 /dev/kvm || true
-          ls -l /dev/kvm
-          id
-          "$ANDROID_HOME/emulator/emulator" -accel-check || true
-          "$ANDROID_HOME/emulator/emulator" -version || true
+          cat > /tmp/smoke.sh <<'SMOKE_EOF'
+          set -uo pipefail
+          PKG=com.alibaba.mnnllm.android
+          EV=/tmp/evidence
+          mkdir -p "$EV"
+          : > "$EV/summary.txt"
+          note() { echo "[SMOKE] $*" | tee -a "$EV/summary.txt"; }
+
+          cat > /tmp/ui.py <<'PYEOF'
+          import subprocess, sys, time, re
+          import xml.etree.ElementTree as ET
+          def raw():
+              subprocess.run(["adb","shell","uiautomator","dump","/sdcard/ui.xml"], capture_output=True)
+              return subprocess.run(["adb","shell","cat","/sdcard/ui.xml"], capture_output=True, text=True).stdout
+          def nodes():
+              x = raw()
+              i = x.find("<?xml")
+              if i < 0: return []
+              try: root = ET.fromstring(x[i:])
+              except Exception: return []
+              out = []
+              for n in root.iter("node"):
+                  m = re.findall(r"-?\d+", n.get("bounds",""))
+                  if len(m) != 4: continue
+                  out.append({"id": n.get("resource-id",""), "text": n.get("text",""),
+                              "desc": n.get("content-desc",""),
+                              "c": ((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2)})
+              return out
+          def find(ns, key, mode):
+              for n in ns:
+                  if mode == "id" and n["id"].endswith(key): return n
+                  if mode == "text" and key in n["text"]: return n
+                  if mode == "desc" and key in n["desc"]: return n
+              return None
+          def tap(n):
+              subprocess.run(["adb","shell","input","tap",str(n["c"][0]),str(n["c"][1])], capture_output=True)
+          cmd = sys.argv[1]
+          if cmd == "list":
+              for n in nodes():
+                  if n["text"] or n["id"]: print(n["id"], "|", n["text"])
+          elif cmd in ("tap-id","tap-text"):
+              mode = "id" if cmd == "tap-id" else "text"
+              n = find(nodes(), sys.argv[2], mode)
+              if not n: print("NOT_FOUND", sys.argv[2]); sys.exit(2)
+              tap(n); print("TAPPED", n["id"], "|", n["text"])
+          elif cmd in ("wait-id","wait-text","wait-gone-id"):
+              mode = "text" if cmd == "wait-text" else "id"
+              key = sys.argv[2]; timeout = float(sys.argv[3]); t0 = time.time()
+              while time.time() - t0 < timeout:
+                  hit = find(nodes(), key, mode)
+                  if cmd == "wait-gone-id":
+                      if not hit: print("GONE %.1f" % (time.time()-t0)); sys.exit(0)
+                  else:
+                      if hit: print("FOUND %.1f" % (time.time()-t0)); sys.exit(0)
+                  time.sleep(0.6)
+              print("TIMEOUT", key); sys.exit(3)
+          elif cmd == "wait-reply":
+              sent = sys.argv[2]; timeout = float(sys.argv[3]); t0 = time.time()
+              while time.time() - t0 < timeout:
+                  for n in nodes():
+                      t = n["text"].strip()
+                      if not t: continue
+                      if n["id"].endswith("tv_chat_text") and t != sent:
+                          print("REPLY %.1f %r" % (time.time()-t0, t[:80])); sys.exit(0)
+                      if n["id"].endswith("tv_chat_thinking"):
+                          print("THINKING %.1f %r" % (time.time()-t0, t[:80])); sys.exit(0)
+                  time.sleep(0.6)
+              print("NO_REPLY"); sys.exit(3)
+          elif cmd == "texts":
+              for t in sorted({n["text"].strip() for n in nodes() if n["text"].strip()}): print(t)
+          PYEOF
+
+          UI="python3 /tmp/ui.py"
+          FAIL=0
+
+          adb wait-for-device
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm dismiss-keyguard || true
+
+          APK=$(ls apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk | head -1)
+          note "apk=$APK"
+          adb install -r -g "$APK" | tee -a "$EV/summary.txt"
+
+          MODEL=Qwen3-0.6B-MNN
+          adb shell "run-as $PKG mkdir -p files/own_models/$MODEL"
+          for f in /tmp/model/*; do
+            adb shell "run-as $PKG sh -c 'cat > files/own_models/$MODEL/$(basename "$f")'" < "$f" || note "push_failed $(basename "$f")"
+          done
+          adb shell "run-as $PKG ls -l files/own_models/$MODEL" | tee -a "$EV/summary.txt"
+
+          adb logcat -c
+          adb shell am force-stop $PKG
+          adb shell am start -W -n $PKG/.main.MainActivity | tee "$EV/start.txt"
+          COLD=$(grep -m1 TotalTime "$EV/start.txt" | awk '{print $2}')
+          note "cold_start_ms=$COLD (emulator, first frame of MainActivity)"
+
+          if $UI wait-text "Disagree and Continue" 25 > "$EV/t_consent.txt" 2>&1; then
+            $UI tap-text "Disagree and Continue" >> "$EV/t_consent.txt" 2>&1
+            note "first_run_consent=dialog_shown_and_dismissed"
+          else
+            note "first_run_consent=no_dialog"
+          fi
+
+          $UI texts > "$EV/texts_launch.txt"
+          if $UI wait-text "$MODEL" 120 > "$EV/t_model_list.txt" 2>&1; then
+            note "model_list_shown=yes $(cat "$EV/t_model_list.txt")"
+            $UI tap-text "$MODEL" > "$EV/t_tap_model.txt" 2>&1
+          else
+            note "model_list_shown=NO"
+            FAIL=1
+          fi
+
+          if $UI wait-id "gg_load_stage" 90 > "$EV/t_load_appear.txt" 2>&1; then
+            note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt")"
+            sleep 1
+            $UI texts > "$EV/texts_loading.txt"
+            if $UI wait-gone-id "gg_load_stage" 600 > "$EV/t_load_gone.txt" 2>&1; then
+              note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt")"
+            else
+              note "loading_indicator=STILL_THERE_after_600s"
+              FAIL=1
+            fi
+          else
+            note "loading_indicator=NEVER_APPEARED"
+            FAIL=1
+          fi
+
+          $UI texts > "$EV/texts_chat.txt"
+          if $UI wait-id "et_message" 60 > /dev/null 2>&1; then
+            $UI tap-id "et_message" > /dev/null 2>&1
+            adb shell input text "hello"
+            sleep 1
+            $UI tap-id "btn_send" > "$EV/t_send.txt" 2>&1
+            if $UI wait-reply "hello" 300 > "$EV/t_reply.txt" 2>&1; then
+              note "reply=$(cat "$EV/t_reply.txt") (seconds from send tap, UI poll granularity 0.6s)"
+            else
+              note "reply=NO_REPLY_within_300s"
+              FAIL=1
+            fi
+          else
+            note "chat_input=NOT_FOUND"
+            FAIL=1
+          fi
+
+          adb exec-out screencap -p > "$EV/final.png" || true
+          adb logcat -d > "$EV/logcat.txt" || true
+          note "process_alive=$(adb shell pidof $PKG)"
+          note "fatal_exceptions=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt")"
+          echo "==== SUMMARY ===="
+          cat "$EV/summary.txt"
+          [ "$FAIL" = 0 ] || exit 1
+          SMOKE_EOF
+          chmod +x /tmp/smoke.sh
+          head -5 /tmp/smoke.sh
+          bash -n /tmp/smoke.sh && echo "smoke.sh syntax OK"
       - name: Emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -87,159 +244,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048
-          script: |
-            set -uo pipefail
-            PKG=com.alibaba.mnnllm.android
-            EV=/tmp/evidence
-            mkdir -p "$EV"
-            : > "$EV/summary.txt"
-            note() { echo "[SMOKE] $*" | tee -a "$EV/summary.txt"; }
-
-            cat > /tmp/ui.py <<'PYEOF'
-            import subprocess, sys, time, re
-            import xml.etree.ElementTree as ET
-            def raw():
-                subprocess.run(["adb","shell","uiautomator","dump","/sdcard/ui.xml"], capture_output=True)
-                return subprocess.run(["adb","shell","cat","/sdcard/ui.xml"], capture_output=True, text=True).stdout
-            def nodes():
-                x = raw()
-                i = x.find("<?xml")
-                if i < 0: return []
-                try: root = ET.fromstring(x[i:])
-                except Exception: return []
-                out = []
-                for n in root.iter("node"):
-                    m = re.findall(r"-?\d+", n.get("bounds",""))
-                    if len(m) != 4: continue
-                    out.append({"id": n.get("resource-id",""), "text": n.get("text",""),
-                                "desc": n.get("content-desc",""),
-                                "c": ((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2)})
-                return out
-            def find(ns, key, mode):
-                for n in ns:
-                    if mode == "id" and n["id"].endswith(key): return n
-                    if mode == "text" and key in n["text"]: return n
-                    if mode == "desc" and key in n["desc"]: return n
-                return None
-            def tap(n):
-                subprocess.run(["adb","shell","input","tap",str(n["c"][0]),str(n["c"][1])], capture_output=True)
-            cmd = sys.argv[1]
-            if cmd == "list":
-                for n in nodes():
-                    if n["text"] or n["id"]: print(n["id"], "|", n["text"])
-            elif cmd in ("tap-id","tap-text"):
-                mode = "id" if cmd == "tap-id" else "text"
-                n = find(nodes(), sys.argv[2], mode)
-                if not n: print("NOT_FOUND", sys.argv[2]); sys.exit(2)
-                tap(n); print("TAPPED", n["id"], "|", n["text"])
-            elif cmd in ("wait-id","wait-text","wait-gone-id"):
-                mode = "text" if cmd == "wait-text" else "id"
-                key = sys.argv[2]; timeout = float(sys.argv[3]); t0 = time.time()
-                while time.time() - t0 < timeout:
-                    hit = find(nodes(), key, mode)
-                    if cmd == "wait-gone-id":
-                        if not hit: print("GONE %.1f" % (time.time()-t0)); sys.exit(0)
-                    else:
-                        if hit: print("FOUND %.1f" % (time.time()-t0)); sys.exit(0)
-                    time.sleep(0.6)
-                print("TIMEOUT", key); sys.exit(3)
-            elif cmd == "wait-reply":
-                sent = sys.argv[2]; timeout = float(sys.argv[3]); t0 = time.time()
-                while time.time() - t0 < timeout:
-                    for n in nodes():
-                        t = n["text"].strip()
-                        if not t: continue
-                        if n["id"].endswith("tv_chat_text") and t != sent:
-                            print("REPLY %.1f %r" % (time.time()-t0, t[:80])); sys.exit(0)
-                        if n["id"].endswith("tv_chat_thinking"):
-                            print("THINKING %.1f %r" % (time.time()-t0, t[:80])); sys.exit(0)
-                    time.sleep(0.6)
-                print("NO_REPLY"); sys.exit(3)
-            elif cmd == "texts":
-                for t in sorted({n["text"].strip() for n in nodes() if n["text"].strip()}): print(t)
-            PYEOF
-
-            UI="python3 /tmp/ui.py"
-            FAIL=0
-
-            adb wait-for-device
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            adb shell wm dismiss-keyguard || true
-
-            APK=$(ls apps/Android/MnnLlmChat/app/build/outputs/apk/standard/debug/*.apk | head -1)
-            note "apk=$APK"
-            adb install -r -g "$APK" | tee -a "$EV/summary.txt"
-
-            MODEL=Qwen3-0.6B-MNN
-            adb shell "run-as $PKG mkdir -p files/own_models/$MODEL"
-            for f in /tmp/model/*; do
-              adb shell "run-as $PKG sh -c 'cat > files/own_models/$MODEL/$(basename "$f")'" < "$f" || note "push_failed $(basename "$f")"
-            done
-            adb shell "run-as $PKG ls -l files/own_models/$MODEL" | tee -a "$EV/summary.txt"
-
-            adb logcat -c
-            adb shell am force-stop $PKG
-            adb shell am start -W -n $PKG/.main.MainActivity | tee "$EV/start.txt"
-            COLD=$(grep -m1 TotalTime "$EV/start.txt" | awk '{print $2}')
-            note "cold_start_ms=$COLD (emulator, first frame of MainActivity)"
-
-            if $UI wait-text "Disagree and Continue" 25 > "$EV/t_consent.txt" 2>&1; then
-              $UI tap-text "Disagree and Continue" >> "$EV/t_consent.txt" 2>&1
-              note "first_run_consent=dialog_shown_and_dismissed"
-            else
-              note "first_run_consent=no_dialog"
-            fi
-
-            $UI texts > "$EV/texts_launch.txt"
-            if $UI wait-text "$MODEL" 120 > "$EV/t_model_list.txt" 2>&1; then
-              note "model_list_shown=yes $(cat "$EV/t_model_list.txt")"
-              $UI tap-text "$MODEL" > "$EV/t_tap_model.txt" 2>&1
-            else
-              note "model_list_shown=NO"
-              FAIL=1
-            fi
-
-            if $UI wait-id "gg_load_stage" 90 > "$EV/t_load_appear.txt" 2>&1; then
-              note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt")"
-              sleep 1
-              $UI texts > "$EV/texts_loading.txt"
-              if $UI wait-gone-id "gg_load_stage" 600 > "$EV/t_load_gone.txt" 2>&1; then
-                note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt")"
-              else
-                note "loading_indicator=STILL_THERE_after_600s"
-                FAIL=1
-              fi
-            else
-              note "loading_indicator=NEVER_APPEARED"
-              FAIL=1
-            fi
-
-            $UI texts > "$EV/texts_chat.txt"
-            if $UI wait-id "et_message" 60 > /dev/null 2>&1; then
-              $UI tap-id "et_message" > /dev/null 2>&1
-              adb shell input text "hello"
-              sleep 1
-              $UI tap-id "btn_send" > "$EV/t_send.txt" 2>&1
-              if $UI wait-reply "hello" 300 > "$EV/t_reply.txt" 2>&1; then
-                note "reply=$(cat "$EV/t_reply.txt") (seconds from send tap, UI poll granularity 0.6s)"
-              else
-                note "reply=NO_REPLY_within_300s"
-                FAIL=1
-              fi
-            else
-              note "chat_input=NOT_FOUND"
-              FAIL=1
-            fi
-
-            adb exec-out screencap -p > "$EV/final.png" || true
-            adb logcat -d > "$EV/logcat.txt" || true
-            note "process_alive=$(adb shell pidof $PKG)"
-            note "fatal_exceptions=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt")"
-            echo "==== SUMMARY ===="
-            cat "$EV/summary.txt"
-            [ "$FAIL" = 0 ] || exit 1
+          script: bash /tmp/smoke.sh
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
