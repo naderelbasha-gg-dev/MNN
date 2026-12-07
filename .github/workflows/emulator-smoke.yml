@@ -179,6 +179,12 @@ jobs:
               return "MISSING"
           if cmd == "vids":
               print(" ".join(sorted(set(re.findall(r"app:id/([A-Za-z0-9_]+)", topdump())))))
+          elif cmd == "vline":
+              key = sys.argv[2]
+              for line in topdump().splitlines():
+                  if "app:id/" + key in line:
+                      print(line.strip()[:190]); sys.exit(0)
+              print("MISSING")
           elif cmd == "vvis":
               print(vstate(sys.argv[2]))
           elif cmd == "vwait":
@@ -219,30 +225,39 @@ jobs:
           COLD=$(grep -m1 TotalTime "$EV/start.txt" | awk '{print $2}')
           note "cold_start_ms=$COLD (emulator, first frame of MainActivity)"
 
-          if $UI wait-text "Disagree and Continue" 25 > "$EV/t_consent.txt" 2>&1; then
-            $UI tap-text "Disagree and Continue" >> "$EV/t_consent.txt" 2>&1
-            note "first_run_consent=dialog_shown_and_dismissed"
-          else
-            note "first_run_consent=no_dialog"
-          fi
-
-          $UI texts > "$EV/texts_launch.txt"
           echo "phase_launch_vids: $($UI vids)" >> "$EV/phases.txt"
+          echo "phase_launch_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
+          echo "phase_launch_vline_box: $($UI vline layout_model_loading)" >> "$EV/phases.txt"
           # GG opens the chat with the first local model on launch, so the loading bar is the first screen state.
           if $UI vwait "gg_load_stage" visible 240 > "$EV/t_load_appear.txt" 2>&1; then
             note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt") (dumpsys)"
-            echo "phase_loading_vids: $($UI vids)" >> "$EV/phases.txt"
+            echo "phase_loading_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
+            echo "phase_loading_vline_time: $($UI vline gg_load_time)" >> "$EV/phases.txt"
             if $UI vwait "gg_load_stage" gone 900 > "$EV/t_load_gone.txt" 2>&1; then
               note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt") (dumpsys)"
             else
               note "loading_indicator=STILL_THERE_after_900s"
+              echo "phase_stuck_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
+              echo "phase_stuck_vline_time: $($UI vline gg_load_time)" >> "$EV/phases.txt"
               FAIL=1
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
+            echo "phase_never_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
+            echo "phase_never_vline_box: $($UI vline layout_model_loading)" >> "$EV/phases.txt"
             FAIL=1
           fi
+
+          if $UI wait-text "Disagree and Continue" 10 > "$EV/t_consent.txt" 2>&1; then
+            $UI tap-text "Disagree and Continue" >> "$EV/t_consent.txt" 2>&1
+            note "first_run_consent=dialog_shown_and_dismissed"
+          else
+            note "first_run_consent=no_dialog_or_dump_failed"
+          fi
+
+          $UI texts > "$EV/texts_launch.txt"
           echo "phase_chat_vids: $($UI vids)" >> "$EV/phases.txt"
+          echo "phase_chat_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
           echo "phase_probe: $($UI probe)" >> "$EV/phases.txt"
           adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -2 >> "$EV/phases.txt"
 
@@ -267,14 +282,12 @@ jobs:
           adb logcat -d > "$EV/logcat.txt" || true
           note "process_alive=$(adb shell pidof $PKG)"
           note "fatal_exceptions=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt")"
-          echo "==== SUMMARY ===="
-          cat "$EV/summary.txt"
           echo "==== PHASES ===="
           cat "$EV/phases.txt" 2>/dev/null || true
           echo "==== PROBE ===="
           $UI probe
-          echo "==== FOCUS ===="
-          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3
+          echo "==== SUMMARY ===="
+          cat "$EV/summary.txt"
           [ "$FAIL" = 0 ] || exit 1
           SMOKE_EOF
           chmod +x /tmp/smoke.sh
@@ -287,22 +300,18 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
-          cores: 2
+          cores: 4
           emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 3072
           script: bash /tmp/smoke.sh
       - name: Show evidence
         if: always()
         run: |
-          echo "==== SUMMARY ===="
-          cat /tmp/evidence/summary.txt 2>/dev/null | head -14 || true
           echo "==== PHASES ===="
-          cat /tmp/evidence/phases.txt 2>/dev/null | cut -c1-600 || echo "no phases file"
-          echo "==== FOCUS ===="
-          adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -2 || true
-          echo "==== UI LOAD PHASE ===="
-          grep -v '^$' /tmp/evidence/ui_after_load.txt 2>/dev/null | head -18 || true
+          grep -E 'vline|probe' /tmp/evidence/phases.txt 2>/dev/null | cut -c1-400 || echo "no phases file"
+          echo "==== SUMMARY ===="
+          cat /tmp/evidence/summary.txt 2>/dev/null | head -16 || true
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
