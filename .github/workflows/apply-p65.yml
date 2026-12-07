@@ -1,0 +1,106 @@
+name: apply-p65
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply patch
+        run: |
+          set -e
+          cat > /tmp/p.b64 <<'B64'
+          ZGlmZiAtLWdpdCBhL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9zcmMvbWFpbi9qYXZhL2Nv
+          bS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL2NoYXQvQ2hhdEFjdGl2aXR5Lmt0IGIvYXBwcy9BbmRy
+          b2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJv
+          aWQvY2hhdC9DaGF0QWN0aXZpdHkua3QKaW5kZXggNDA0ZjhjMS4uZDE2MTdjMiAxMDA2NDQKLS0t
+          IGEvYXBwcy9BbmRyb2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEv
+          bW5ubGxtL2FuZHJvaWQvY2hhdC9DaGF0QWN0aXZpdHkua3QKKysrIGIvYXBwcy9BbmRyb2lkL01u
+          bkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJvaWQvY2hh
+          dC9DaGF0QWN0aXZpdHkua3QKQEAgLTk3LDcgKzk3LDkgQEAgY2xhc3MgQ2hhdEFjdGl2aXR5IDog
+          QXBwQ29tcGF0QWN0aXZpdHkoKSB7CiAgICAgLy8gR0c6IHJlZHJhdyB0aGUgYW5zd2VyIGJ1YmJs
+          ZSBhdCBtb3N0IGV2ZXJ5IDIwMCBtcyBpbnN0ZWFkIG9mIG9uY2UgcGVyIHRva2VuLCBzbyB0aGUg
+          bWFpbgogICAgIC8vIHRocmVhZCBpcyBub3QgcmUtcmVuZGVyaW5nIG1hcmtkb3duIHdoaWxlIHRo
+          ZSBtb2RlbCBnZW5lcmF0ZXMuIFRoZSBpdGVtIGl0c2VsZiBhbHdheXMgaG9sZHMKICAgICAvLyB0
+          aGUgZnVsbCB0ZXh0LCBzbyBzdG9wcGluZyBvciBmaW5pc2hpbmcgc3RpbGwgc2hvd3MgdGhlIHdo
+          b2xlIGFuc3dlci4KLSAgICBwcml2YXRlIHZhbCBnZ1JlbmRlckludGVydmFsTXMgPSAyMDBMCisg
+          ICAgLy8gR0c6IHJlcGFpbnQgbW9yZSBvZnRlbiB3aGlsZSB0aGUgbG9jYWwgbW9kZWwgaXMgc3Rp
+          bGwgd3JpdGluZy4gU2FtZSB0b3RhbCB0aW1lLCBidXQgdGhlCisgICAgLy8gd29yZHMgc2hvdyB1
+          cCBhcyB0aGV5IGFycml2ZSwgd2hpY2ggaXMgd2hhdCBtYWtlcyBhIHNsb3cgbW9kZWwgZmVlbCBz
+          bG93LgorICAgIHByaXZhdGUgdmFsIGdnUmVuZGVySW50ZXJ2YWxNcyA9IDgwTAogICAgIHByaXZh
+          dGUgdmFyIGdnTGFzdFJlbmRlckF0ID0gMEwKIAogICAgIC8vIEdHOiBhIHR1cm4gdGhhdCBzdG9w
+          cyBwcm9kdWNpbmcgdG9rZW5zIG11c3QgbmV2ZXIgbG9jayB0aGUgc2NyZWVuLiBJZiBub3RoaW5n
+          IGFycml2ZXMgZm9yCkBAIC03MDAsMTMgKzcwMiwxMSBAQCBjbGFzcyBDaGF0QWN0aXZpdHkgOiBB
+          cHBDb21wYXRBY3Rpdml0eSgpIHsKICAgICB9CiAKICAgICBwcml2YXRlIGZ1biBjbG91ZE1vZGVP
+          bigpOiBCb29sZWFuIHsKLSAgICAgICAgLy8gR0c6IHRoZSBjbG91ZCBtb2RlbCBpcyB0aGUgbm9y
+          bWFsIHBhdGggb25jZSBhIGtleSBpcyBzYXZlZCBhbmQgdGhlIGRhdGEgbm90aWNlIGlzCi0gICAg
+          ICAgIC8vIGFjY2VwdGVkLCBiZWNhdXNlIHRoZSBwaG9uZSBjYW5ub3QgYW5zd2VyIGF0IGEgc3Bl
+          ZWQgaGUgaXMgd2lsbGluZyB0byB3YWl0IGZvci4gVGhlCi0gICAgICAgIC8vIGxvY2FsIG1vZGVs
+          IHN0YXlzIGFzIHRoZSBmYWxsYmFjaywgYW5kIHRoZSBtZW51IHN3aXRjaCBzdGlsbCB0dXJucyBj
+          bG91ZCBvZmYgZm9yIGdvb2QuCi0gICAgICAgIHZhbCBjcCA9IGNvbS5hbGliYWJhLm1ubmxsbS5h
+          bmRyb2lkLm1haW4uQ2xvdWRQcm92aWRlcnMKLSAgICAgICAgdmFsIGlkID0gY3Auc2VsZWN0ZWQo
+          dGhpcykKLSAgICAgICAgdmFsIHJlYWR5ID0gY3AuaGFzS2V5KHRoaXMsIGlkKSAmJiBjcC5hY2Nl
+          cHRlZCh0aGlzLCBpZCkKLSAgICAgICAgcmV0dXJuIGdldFNoYXJlZFByZWZlcmVuY2VzKCJjbG91
+          ZF9wcm92aWRlcnMiLCBNT0RFX1BSSVZBVEUpLmdldEJvb2xlYW4oImNoYXRfY2xvdWQiLCByZWFk
+          eSkKKyAgICAgICAgLy8gR0c6IHRoZSBwaG9uZSBicmFpbiBpcyB0aGUgZGVmYXVsdCBhbmQgdGhl
+          IHBhdGggaGUgdXNlcywgYmVjYXVzZSBub3RoaW5nIGV4dGVybmFsCisgICAgICAgIC8vIGZpbHRl
+          cnMgb3IgcmVmdXNlcyBoaXMgd29yZHMgdGhlcmUuIENsb3VkIGlzIGhpcyBvd24gc3dpdGNoIGlu
+          IHRoZSBtZW51IGFuZCBpdCBzdGF5cworICAgICAgICAvLyBvZmYgdW5sZXNzIGhlIHR1cm5lZCBp
+          dCBvbiBoaW1zZWxmOiBhIHNhdmVkIGtleSBuZXZlciBzd2l0Y2hlcyBpdCBvbiwgbm90aGluZyBm
+          YWxscworICAgICAgICAvLyBiYWNrIHRvIGEgc2VydmVyIG9uIGl0cyBvd24sIGFuZCBubyBzY3Jl
+          ZW4gcHVzaGVzIGhpbSB0b3dhcmQgaXQuCisgICAgICAgIHJldHVybiBjb20uYWxpYmFiYS5tbm5s
+          bG0uYW5kcm9pZC5tYWluLkNsb3VkUHJvdmlkZXJzLmNoYXRPbih0aGlzKQogICAgIH0KIAogICAg
+          IHByaXZhdGUgZnVuIHNob3dDbG91ZFN1YnRpdGxlKCkgewpkaWZmIC0tZ2l0IGEvYXBwcy9BbmRy
+          b2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJv
+          aWQvbWFpbi9DbG91ZFByb3ZpZGVycy5rdCBiL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9z
+          cmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL21haW4vQ2xvdWRQcm92aWRl
+          cnMua3QKaW5kZXggMDEzZjM1MC4uZmRjMjhjMyAxMDA2NDQKLS0tIGEvYXBwcy9BbmRyb2lkL01u
+          bkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJvaWQvbWFp
+          bi9DbG91ZFByb3ZpZGVycy5rdAorKysgYi9hcHBzL0FuZHJvaWQvTW5uTGxtQ2hhdC9hcHAvc3Jj
+          L21haW4vamF2YS9jb20vYWxpYmFiYS9tbm5sbG0vYW5kcm9pZC9tYWluL0Nsb3VkUHJvdmlkZXJz
+          Lmt0CkBAIC0xMzUsNiArMTM1LDEyIEBAIG9iamVjdCBDbG91ZFByb3ZpZGVycyB7CiAgICAgZnVu
+          IHNldEFjY2VwdGVkKGM6IENvbnRleHQsIGlkOiBTdHJpbmcsIHY6IEJvb2xlYW4pIHsgcHJlZnMo
+          YykuZWRpdCgpLnB1dEJvb2xlYW4oImFjY2VwdGVkXyRpZCIsIHYpLmFwcGx5KCkgfQogICAgIGZ1
+          biBwYWlkT2soYzogQ29udGV4dCwgaWQ6IFN0cmluZykgPSAhYnlJZChpZCkucGFpZCB8fCBwcmVm
+          cyhjKS5nZXRCb29sZWFuKCJwYWlkXyRpZCIsIGZhbHNlKQogICAgIGZ1biBzZXRQYWlkT2soYzog
+          Q29udGV4dCwgaWQ6IFN0cmluZywgdjogQm9vbGVhbikgeyBwcmVmcyhjKS5lZGl0KCkucHV0Qm9v
+          bGVhbigicGFpZF8kaWQiLCB2KS5hcHBseSgpIH0KKyAgICAvKioKKyAgICAgKiBHRzogY2xvdWQg
+          Y2hhdCBpcyBvbiBvbmx5IHdoZW4gaGUgZmxpcHBlZCB0aGUgc3dpdGNoIGluIHRoZSBjaGF0IG1l
+          bnUgaGltc2VsZi4KKyAgICAgKiBBIHNhdmVkIGtleSBhbmQgYW4gYWNjZXB0ZWQgbm90aWNlIGRv
+          IG5vdCB0dXJuIGl0IG9uOyBsb2NhbCBzdGF5cyB0aGUgZGVmYXVsdCBwYXRoLgorICAgICAqLwor
+          ICAgIGZ1biBjaGF0T24oYzogQ29udGV4dCk6IEJvb2xlYW4gPSBwcmVmcyhjKS5nZXRCb29sZWFu
+          KCJjaGF0X2Nsb3VkIiwgZmFsc2UpCisKICAgICBmdW4gc2VsZWN0ZWQoYzogQ29udGV4dCk6IFN0
+          cmluZyA9IHByZWZzKGMpLmdldFN0cmluZygic2VsZWN0ZWQiLCAiZ3JvcSIpID86ICJncm9xIgog
+          ICAgIGZ1biBzZWxlY3QoYzogQ29udGV4dCwgaWQ6IFN0cmluZykgeyBwcmVmcyhjKS5lZGl0KCku
+          cHV0U3RyaW5nKCJzZWxlY3RlZCIsIGlkKS5hcHBseSgpIH0KIApkaWZmIC0tZ2l0IGEvYXBwcy9B
+          bmRyb2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2Fu
+          ZHJvaWQvbWFpbi9HZ1RlYW1BY3Rpdml0eS5rdCBiL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2Fw
+          cC9zcmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL21haW4vR2dUZWFtQWN0
+          aXZpdHkua3QKaW5kZXggMjEwNTcyMC4uOGJhMTFlOCAxMDA2NDQKLS0tIGEvYXBwcy9BbmRyb2lk
+          L01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJvaWQv
+          bWFpbi9HZ1RlYW1BY3Rpdml0eS5rdAorKysgYi9hcHBzL0FuZHJvaWQvTW5uTGxtQ2hhdC9hcHAv
+          c3JjL21haW4vamF2YS9jb20vYWxpYmFiYS9tbm5sbG0vYW5kcm9pZC9tYWluL0dnVGVhbUFjdGl2
+          aXR5Lmt0CkBAIC0xMjksNyArMTI5LDcgQEAgY2xhc3MgR2dUZWFtQWN0aXZpdHkgOiBBcHBDb21w
+          YXRBY3Rpdml0eSgpIHsKICAgICAgICAgICAgICAgICAgICAgc2IuYXBwZW5kKCJcbtmH2YrYtNiq
+          2LrZhCDYudmE2Ykg2KfZhNmF2YjYr9mK2YQg2KfZhNmE2Yog2LnZhNmJINin2YTZhdmI2KjYp9mK
+          2YQg2KjYs9iMINmF2YYg2LrZitixINil2YbYqtix2YbYqi4iKQogICAgICAgICAgICAgICAgIH0K
+          ICAgICAgICAgICAgICAgICBpZiAocmVhZHkuaXNFbXB0eSgpICYmIGxvY2FsLmlzRW1wdHkoKSkg
+          ewotICAgICAgICAgICAgICAgICAgICBzYi5hcHBlbmQoIlxu2KfZgdiq2K0gXCLZhdmB2KfYqtmK
+          2K0g2KfZhNmD2YTYp9mI2K9cIiDZiNit2Lcg2YXZgdiq2KfYrSBHcm9xINij2YggR29vZ2xlIEFJ
+          IFN0dWRpbyDYp9mE2YXYrNin2YbZiiDZiNin2YLYqNmEINiq2YbYqNmK2Ycg2KfZhNio2YrYp9mG
+          2KfYqi4iKQorICAgICAgICAgICAgICAgICAgICBzYi5hcHBlbmQoIlxu2YXZgdmK2LQg2YXZiNiv
+          2YrZhCDYudmE2Ykg2KfZhNmF2YjYqNin2YrZhCDZiNmF2YHZiti0INmF2YHYqtin2K0g2YXYrdmB
+          2YjYuNiMINmB2YXZgdmK2LQg2K3Yp9is2Kkg2KrYtNiq2LrZhCDYr9mE2YjZgtiq2YouIikKICAg
+          ICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgaW5mby50ZXh0ID0gc2IudG9TdHJpbmco
+          KQogICAgICAgICAgICAgICAgIHJ1bkJ0bi5pc0VuYWJsZWQgPSByZWFkeS5pc05vdEVtcHR5KCkg
+          fHwgbG9jYWwuaXNOb3RFbXB0eSgpCg==
+B64
+          base64 -d /tmp/p.b64 > /tmp/p.diff
+          git apply --index /tmp/p.diff
+          git -c user.name=gg -c user.email=gg@local commit -m "GG 65: local is the default path, cloud is his own switch, faster repaint"
+          rm .github/workflows/apply-p65.yml
+          git add -A .github/workflows
+          git -c user.name=gg -c user.email=gg@local commit -m "GG: drop apply helper"
+          git push
