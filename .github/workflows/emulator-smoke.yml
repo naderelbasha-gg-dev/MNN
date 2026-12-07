@@ -24,7 +24,14 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Cache the x86_64 MNN libs
+        id: mnncache
+        uses: actions/cache@v4
+        with:
+          path: project/android/build_64/lib
+          key: mnn-x86_64-libs-v1
       - name: Build MNN native libs for x86_64 (emulator only)
+        if: steps.mnncache.outputs.cache-hit != 'true'
         run: |
           set -eux
           python3 -m pip install --quiet --user "cmake==3.31.6"
@@ -62,6 +69,13 @@ jobs:
           while read -r f; do curl -sL --retry 3 -o "/tmp/model/$(basename "$f")" "https://huggingface.co/taobao-mnn/Qwen3-0.6B-MNN/resolve/main/$f"; done < /tmp/files.txt
           du -sh /tmp/model
           ls -l /tmp/model
+      - name: Make KVM accessible and check acceleration
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm
+          id
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          "$ANDROID_HOME/emulator/emulator" -version || true
       - name: Emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
