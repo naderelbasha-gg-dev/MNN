@@ -185,6 +185,18 @@ jobs:
                   if "app:id/" + key in line:
                       print(line.strip()[:190]); sys.exit(0)
               print("MISSING")
+          elif cmd == "vtap":
+              key = sys.argv[2]
+              for line in topdump().splitlines():
+                  if "app:id/" + key in line:
+                      m = re.search(r"(\d+),(\d+)-(\d+),(\d+)", line)
+                      if not m:
+                          print("NO_BOUNDS", line.strip()[:120]); sys.exit(2)
+                      x = (int(m.group(1)) + int(m.group(3))) // 2
+                      y = (int(m.group(2)) + int(m.group(4))) // 2
+                      subprocess.run(["adb","shell","input","tap",str(x),str(y)], capture_output=True)
+                      print("VTAPPED", key, x, y); sys.exit(0)
+              print("MISSING", key); sys.exit(2)
           elif cmd == "vvis":
               print(vstate(sys.argv[2]))
           elif cmd == "vwait":
@@ -233,18 +245,20 @@ jobs:
             note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt") (dumpsys)"
             echo "phase_loading_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
             echo "phase_loading_vline_time: $($UI vline gg_load_time)" >> "$EV/phases.txt"
-            if $UI vwait "gg_load_stage" gone 900 > "$EV/t_load_gone.txt" 2>&1; then
+            if $UI vwait "gg_load_stage" gone 420 > "$EV/t_load_gone.txt" 2>&1; then
               note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt") (dumpsys)"
             else
-              note "loading_indicator=STILL_THERE_after_900s"
+              note "loading_indicator=STILL_THERE_after_420s"
               echo "phase_stuck_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
-              echo "phase_stuck_vline_time: $($UI vline gg_load_time)" >> "$EV/phases.txt"
+              echo "phase_stuck_retry: $($UI vline gg_load_retry)" >> "$EV/phases.txt"
+              echo "phase_stuck_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
               FAIL=1
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
             echo "phase_never_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
             echo "phase_never_vline_box: $($UI vline layout_model_loading)" >> "$EV/phases.txt"
+            echo "phase_never_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
             FAIL=1
           fi
 
