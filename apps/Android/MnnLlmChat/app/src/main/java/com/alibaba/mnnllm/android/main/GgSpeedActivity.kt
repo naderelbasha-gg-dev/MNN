@@ -44,6 +44,9 @@ class GgSpeedActivity : AppCompatActivity() {
     }
 
     private val backends = listOf("cpu", "opencl")
+    // GG: fp16, the model's own precision. Never fp32 here.
+    private val ggFastPrecision = "low"
+
     private val precisions = listOf("low", "high")
     private val memories = listOf("low", "normal", "high")
 
@@ -91,8 +94,10 @@ class GgSpeedActivity : AppCompatActivity() {
         current = tv("", 14f, txt)
 
         tv("إعداد جاهز", 17f, gold, true)
-        btn("أسرع", true) { preset("cpu", bigCores(), "high", "normal", true) }
-        btn("متوازن") { preset("cpu", bigCores(), "high", "low", true) }
+        // GG: precision "high" is fp32, which is slower and heavier than the model's own fp16.
+        // The fastest preset was asking for the slowest arithmetic.
+        btn("أسرع", true) { preset("cpu", bigCores(), ggFastPrecision, "normal", true) }
+        btn("متوازن") { preset("cpu", bigCores(), ggFastPrecision, "low", true) }
         btn("أوفر رام") { preset("cpu", 4, "low", "low", true) }
 
         tv("تغيير بند بند", 17f, gold, true)

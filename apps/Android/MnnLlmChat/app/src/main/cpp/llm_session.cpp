@@ -176,7 +176,9 @@ void LlmSession::Reset() {
 
 LlmSession::LlmSession(std::string model_path, json config, json extra_config, std::vector<std::string> history):
         model_path_(std::move(model_path)), config_(std::move(config)), extra_config_(std::move(extra_config)) {
-    max_new_tokens_ = config_.contains("max_new_tokens") ?  config_["max_new_tokens"].get<int>() : 2048;
+    // GG: same ceiling as the app side. 2048 tokens at this phone's decode speed is 40+ minutes
+    // for one reply, which is what made the app look hung.
+    max_new_tokens_ = config_.contains("max_new_tokens") ?  config_["max_new_tokens"].get<int>() : 256;
     keep_history_ = !extra_config_.contains("keep_history") || extra_config_["keep_history"].get<bool>();
     is_r1_ = extra_config_.contains("is_r1") && extra_config_["is_r1"].get<bool>();
     system_prompt_ = config_.contains("system_prompt") ? config_["system_prompt"].get<std::string>() : "You are a helpful assistant.";
@@ -227,6 +229,15 @@ bool LlmSession::Load() {
     llm_->set_config(config_str);
     MNN_DEBUG("dumped config: %s", llm_->dump_config().c_str());
     model_loaded_ = llm_->load();
+    if (model_loaded_) {
+        // GG: the Qwen3 chat template only closes its think block when enable_thinking is
+        // explicitly false. Left undefined the model opens one and spends its first hundreds of
+        // tokens thinking where the chat cannot show them, so the bubble looks stuck behind a
+        // spinner while tokens are actually being produced. Applied after load() so the model's
+        // own chat template is already in the tokenizer and only the template context changes.
+        llm_->set_config("{\"jinja\":{\"context\":{\"enable_thinking\":false}}}");
+        MNN_DEBUG("GG thinking disabled for this model");
+    }
     if (!model_loaded_) {
         last_load_error_ = "Module load failed for config: " + model_path_ +
             ". Common causes: model file (.mnn) missing or corrupted, wrong backend (e.g. NPU on CPU-only device), insufficient memory.";

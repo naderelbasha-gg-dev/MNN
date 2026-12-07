@@ -124,6 +124,11 @@ data class ModelConfig(
 
         const val TAG = "ModelConfig"
 
+        // GG: a reply on this phone decodes at about 0.8 tokens a second, so the old 2048 ceiling
+        // meant one message could hold the CPU for 40+ minutes and freeze the whole app. 256 keeps
+        // an ordinary answer whole and bounds the worst case. The field stays editable in settings.
+        const val GG_DEFAULT_MAX_NEW_TOKENS = 256
+
         fun loadDefaultConfig(filePath: String): ModelConfig? {
             return try {
                 val file = File(filePath)
@@ -153,6 +158,13 @@ data class ModelConfig(
                 if (overrideFile.exists()) {
                     val overrideJson = JsonParser.parseString(overrideFile.readText()).asJsonObject
                     mergeJson(originalJson, overrideJson)
+                }
+                // GG: 2048 was this app's own old default, written into a saved config by the
+                // settings screen, not a number anyone chose. Move it down to the phone-sized
+                // default once. Any other value the user picks stays exactly as it is.
+                val ggMaxTokens = originalJson.get("max_new_tokens")
+                if (ggMaxTokens != null && ggMaxTokens.isJsonPrimitive && ggMaxTokens.asInt == 2048) {
+                    originalJson.addProperty("max_new_tokens", GG_DEFAULT_MAX_NEW_TOKENS)
                 }
                 Gson().fromJson(originalJson, ModelConfig::class.java)
             } catch (e: Exception) {
@@ -305,7 +317,7 @@ data class ModelConfig(
             penalty = 1.02f,
             nGram = 8,
             nGramFactor = 1.02f,
-            maxNewTokens = 2048,
+            maxNewTokens = GG_DEFAULT_MAX_NEW_TOKENS,
             assistantPromptTemplate = "",
             penaltySampler = "greedy",
             useMmap = false,

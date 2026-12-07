@@ -92,6 +92,12 @@ class ChatActivity : AppCompatActivity() {
     private var useDiffusionWaitHint: Boolean = false
     private var hasMeaningfulDiffusionProgress: Boolean = false
     private var showDiffusionPercentWhenZero: Boolean = false
+
+    // GG: redraw the answer bubble at most every 200 ms instead of once per token, so the main
+    // thread is not re-rendering markdown while the model generates. The item itself always holds
+    // the full text, so stopping or finishing still shows the whole answer.
+    private val ggRenderIntervalMs = 200L
+    private var ggLastRenderAt = 0L
     private lateinit var binding: ActivityChatBinding
     private var audioPlayer: AudioChunksPlayer? = null
     private lateinit var chatPresenter: ChatPresenter
@@ -894,6 +900,9 @@ class ChatActivity : AppCompatActivity() {
         chatDataItem.displayText = generateResultProcessor.getNormalOutput()
         chatDataItem.text = generateResultProcessor.getRawResult()
         chatDataItem.thinkingFinishedTime = if (generateResultProcessor.thinkTime > 0) generateResultProcessor.thinkTime else -1
+        val ggNow = android.os.SystemClock.uptimeMillis()
+        if (ggNow - ggLastRenderAt < ggRenderIntervalMs) return
+        ggLastRenderAt = ggNow
         chatListComponent.updateAssistantResponse(chatDataItem)
     }
 
