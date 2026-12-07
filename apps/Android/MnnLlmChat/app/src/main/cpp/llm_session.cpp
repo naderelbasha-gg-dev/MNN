@@ -228,7 +228,7 @@ bool LlmSession::Load() {
     // set_config() after load() also re-reads the sampler, the chunking and the async flag of an
     // engine that is already running, and that is not a safe moment to touch it.
     if (!is_r1_) {
-        config.merge(json::parse("{\"jinja\":{\"context\":{\"enable_thinking\":false}}}"));
+        config.merge_patch(json::parse("{\"jinja\":{\"context\":{\"enable_thinking\":false}}}"));
     }
     current_config_ = config;
     auto config_str = config.dump();
