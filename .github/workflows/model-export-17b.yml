@@ -41,9 +41,15 @@ jobs:
           ls -l /tmp/src
       - name: export mnn 4bit
         run: |
-          set -e
+          set +e
           cd transformers/llm/export
-          python llmexport.py --path /tmp/src --export mnn --quant_bit 4 --quant_block 64 --sym --seperate_embed --dst_path /tmp/out --mnnconvert "$MC"
+          python llmexport.py --path /tmp/src --export mnn --quant_bit 4 --quant_block 64 --sym --seperate_embed --dst_path /tmp/out --mnnconvert "$MC" > /tmp/export.log 2>&1
+          RC=$?
+          set -e
+          echo "---- export log tail (spinners expanded) ----"
+          tr '\r' '\n' < /tmp/export.log | grep -v '^\s*$' | tail -150
+          echo "---- export exit code: $RC ----"
+          [ "$RC" = 0 ] || exit "$RC"
           ls -l /tmp/out
       - name: sanity inference
         continue-on-error: true
