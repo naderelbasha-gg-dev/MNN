@@ -21,7 +21,7 @@ jobs:
           set -e
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet MNN
-          python -c "import MNN; print('MNN', getattr(MNN, '__version__', '?'))"
+          python -c "import MNN, sys; print('MNN', getattr(MNN, '__version__', '?'), MNN.__file__)"
       - name: fetch model
         run: |
           set -e
@@ -33,11 +33,14 @@ jobs:
           ls -l /tmp/m
       - name: generate on arm64
         run: |
-          python - <<'PY'
-          import time, traceback
+          set +e
+          python - > /tmp/out.txt 2>&1 <<'PY'
+          import sys, time, traceback
+          print("PYTHON", sys.version.split()[0], sys.platform)
           try:
               import MNN
               print("MNN_VERSION>>>%s<<<" % getattr(MNN, "__version__", "?"))
+              print("MNN_FILE>>>%s<<<" % MNN.__file__)
               import MNN.llm as llm
               t0 = time.time()
               m = llm.create("/tmp/m/config.json")
@@ -48,7 +51,20 @@ jobs:
                   out += chunk
               print("GEN_SECONDS>>>%.1f<<<" % (time.time() - t1))
               print("ANSWER>>>%s<<<" % out.strip()[:300])
+              print("ARM64_CHECK>>>OK<<<")
           except Exception:
               traceback.print_exc()
               print("ARM64_CHECK>>>FAILED<<<")
+              sys.exit(1)
           PY
+          RC=$?
+          echo "---- arm64 check output ----"
+          cat /tmp/out.txt
+          echo "---- exit code: $RC ----"
+          {
+            echo "## arm64 inference check"
+            echo '```'
+            cat /tmp/out.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$RC" = 0 ] || exit "$RC"
