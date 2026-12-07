@@ -275,6 +275,7 @@ object GgCloud {
             }
             val msg = try {
                 callOnce(url, key, model, messages, true)
+                    ?: throw IllegalStateException("الرد جه فاضي من المزوّد.")
             } catch (e: Exception) {
                 onError(e.message ?: "الطلب فشل.")
                 return
