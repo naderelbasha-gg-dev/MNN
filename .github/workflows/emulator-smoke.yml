@@ -1,6 +1,8 @@
 name: emulator-smoke
 on:
   workflow_dispatch:
+  push:
+    branches: [smoke-test]
 permissions:
   contents: read
 jobs:
