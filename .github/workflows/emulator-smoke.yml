@@ -1,8 +1,6 @@
 name: emulator-smoke
 on:
   workflow_dispatch:
-  push:
-    branches: [smoke-test]
 permissions:
   contents: read
 jobs:
@@ -296,8 +294,9 @@ jobs:
               FAIL=1
             fi
           else
-            note "inference=NOT_VERIFIED (model did not open within 300s on this x86_64 emulator)"
-            note "gate=launch + chat screen + loading screen + no crash (inference NOT covered)"
+            note "inference=NOT_VERIFIED_model_never_opened"
+            note "gate=FAILED (the gate requires a real reply)"
+            FAIL=1
           fi
 
           adb exec-out screencap -p > "$EV/final.png" || true
