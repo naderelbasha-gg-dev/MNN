@@ -1,0 +1,51 @@
+name: model-export-17b
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: deps
+        run: |
+          set -e
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet transformers safetensors MNN sentencepiece tqdm yaspin numpy onnx onnxslim onnxruntime protobuf Pillow Requests
+      - name: fetch model
+        run: |
+          set -e
+          mkdir -p /tmp/src
+          B=https://huggingface.co/mlabonne/Qwen3-1.7B-abliterated/resolve/main
+          for f in config.json generation_config.json tokenizer.json tokenizer_config.json vocab.json merges.txt special_tokens_map.json added_tokens.json; do
+            curl -sSL -o /tmp/src/$f "$B/$f"
+          done
+          curl -sSL -o /tmp/src/model.safetensors "$B/model.safetensors"
+          ls -l /tmp/src
+      - name: export mnn 4bit
+        run: |
+          set -e
+          cd transformers/llm/export
+          python llmexport.py --path /tmp/src --export mnn --quant_bit 4 --quant_block 64 --sym --seperate_embed --dst_path /tmp/out
+          ls -l /tmp/out
+      - name: sanity inference
+        continue-on-error: true
+        run: |
+          python -c "import MNN.llm as llm; m=llm.create('/tmp/out/config.json'); t=''.join(m.response('اكتب جملة واحدة قصيرة عن القهوة')); print('ANSWER>>>'+t[:300]+'<<<')"
+      - name: package
+        run: |
+          set -e
+          cd /tmp && zip -qr /tmp/qwen3-1.7b-abliterated-mnn.zip out
+          ls -l /tmp/qwen3-1.7b-abliterated-mnn.zip
+      - name: publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: model-qwen3-1.7b-abliterated-mnn
+          name: Qwen3 1.7B abliterated (MNN 4-bit)
+          body: Exported from mlabonne/Qwen3-1.7B-abliterated (Apache-2.0) with MNN llmexport, 4-bit, block 64, symmetric, separate embed.
+          files: /tmp/qwen3-1.7b-abliterated-mnn.zip
