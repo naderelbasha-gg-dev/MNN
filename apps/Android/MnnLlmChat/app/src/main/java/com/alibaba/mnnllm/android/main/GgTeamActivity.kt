@@ -129,7 +129,7 @@ class GgTeamActivity : AppCompatActivity() {
                     sb.append("\nهيشتغل على الموديل اللي على الموبايل بس، من غير إنترنت.")
                 }
                 if (ready.isEmpty() && local.isEmpty()) {
-                    sb.append("\nافتح \"مفاتيح الكلاود\" وحط مفتاح Groq أو Google AI Studio المجاني واقبل تنبيه البيانات.")
+                    sb.append("\nمفيش موديل على الموبايل ومفيش مفتاح محفوظ، فمفيش حاجة تشتغل دلوقتي.")
                 }
                 info.text = sb.toString()
                 runBtn.isEnabled = ready.isNotEmpty() || local.isNotEmpty()

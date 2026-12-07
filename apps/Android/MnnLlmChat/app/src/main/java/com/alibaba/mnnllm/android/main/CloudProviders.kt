@@ -135,6 +135,12 @@ object CloudProviders {
     fun setAccepted(c: Context, id: String, v: Boolean) { prefs(c).edit().putBoolean("accepted_$id", v).apply() }
     fun paidOk(c: Context, id: String) = !byId(id).paid || prefs(c).getBoolean("paid_$id", false)
     fun setPaidOk(c: Context, id: String, v: Boolean) { prefs(c).edit().putBoolean("paid_$id", v).apply() }
+    /**
+     * GG: cloud chat is on only when he flipped the switch in the chat menu himself.
+     * A saved key and an accepted notice do not turn it on; local stays the default path.
+     */
+    fun chatOn(c: Context): Boolean = prefs(c).getBoolean("chat_cloud", false)
+
     fun selected(c: Context): String = prefs(c).getString("selected", "groq") ?: "groq"
     fun select(c: Context, id: String) { prefs(c).edit().putString("selected", id).apply() }
 

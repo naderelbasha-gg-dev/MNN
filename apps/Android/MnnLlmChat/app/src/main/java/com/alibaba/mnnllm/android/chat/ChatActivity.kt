@@ -97,7 +97,9 @@ class ChatActivity : AppCompatActivity() {
     // GG: redraw the answer bubble at most every 200 ms instead of once per token, so the main
     // thread is not re-rendering markdown while the model generates. The item itself always holds
     // the full text, so stopping or finishing still shows the whole answer.
-    private val ggRenderIntervalMs = 200L
+    // GG: repaint more often while the local model is still writing. Same total time, but the
+    // words show up as they arrive, which is what makes a slow model feel slow.
+    private val ggRenderIntervalMs = 80L
     private var ggLastRenderAt = 0L
 
     // GG: a turn that stops producing tokens must never lock the screen. If nothing arrives for
@@ -700,13 +702,11 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun cloudModeOn(): Boolean {
-        // GG: the cloud model is the normal path once a key is saved and the data notice is
-        // accepted, because the phone cannot answer at a speed he is willing to wait for. The
-        // local model stays as the fallback, and the menu switch still turns cloud off for good.
-        val cp = com.alibaba.mnnllm.android.main.CloudProviders
-        val id = cp.selected(this)
-        val ready = cp.hasKey(this, id) && cp.accepted(this, id)
-        return getSharedPreferences("cloud_providers", MODE_PRIVATE).getBoolean("chat_cloud", ready)
+        // GG: the phone brain is the default and the path he uses, because nothing external
+        // filters or refuses his words there. Cloud is his own switch in the menu and it stays
+        // off unless he turned it on himself: a saved key never switches it on, nothing falls
+        // back to a server on its own, and no screen pushes him toward it.
+        return com.alibaba.mnnllm.android.main.CloudProviders.chatOn(this)
     }
 
     private fun showCloudSubtitle() {
