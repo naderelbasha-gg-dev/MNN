@@ -1,0 +1,80 @@
+name: arm64-arabic-eval
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: qwen3-0.6b
+            url: https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf
+          - name: qwen3-1.7b
+            url: https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf
+          - name: qwen3-4b
+            url: https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_K_M.gguf
+          - name: allam-7b-instruct
+            url: https://huggingface.co/Omartificial-Intelligence-Space/ALLaM-7B-Instruct-preview-Q4_K_M-GGUF/resolve/main/allam-7b-instruct-preview-q4_k_m.gguf
+          - name: fanar-1-9b-instruct
+            url: https://huggingface.co/mradermacher/Fanar-1-9B-Instruct-GGUF/resolve/main/Fanar-1-9B-Instruct.Q4_K_M.gguf
+    steps:
+      - name: machine
+        run: |
+          uname -m
+          nproc
+          free -m | head -2
+          df -h /tmp | tail -1
+      - name: deps
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq time curl
+      - name: fetch llama.cpp arm64
+        run: |
+          set -e
+          URL=$(curl -s 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=5' | grep -o 'https://[^"]*bin-ubuntu-arm64\.tar\.gz' | head -1)
+          echo "BIN_URL=$URL"
+          [ -n "$URL" ] || exit 1
+          mkdir -p /tmp/lc
+          curl -sSLf -o /tmp/lc/lc.tar.gz "$URL"
+          tar -xzf /tmp/lc/lc.tar.gz -C /tmp/lc
+      - name: download model
+        run: |
+          set -e
+          S=$(date +%s)
+          curl -sSLf -o /tmp/m.gguf "${{ matrix.url }}"
+          E=$(date +%s)
+          BYTES=$(stat -c %s /tmp/m.gguf)
+          echo "MODEL=${{ matrix.name }} BYTES=$BYTES MB=$((BYTES/1048576)) DL_SECONDS=$((E-S))" | tee /tmp/model_info.txt
+      - name: run egyptian prompt
+        run: |
+          set +e
+          CLI=$(find /tmp/lc -type f -name 'llama-cli' | head -1)
+          [ -n "$CLI" ] || { echo "NO_BINARY"; exit 1; }
+          D=$(dirname "$CLI")
+          cd "$D" || exit 1
+          PROMPT='عايز أشرب حاجة سخنة الصبح، أعمل إيه؟'
+          LD_LIBRARY_PATH="$D" /usr/bin/time -v -o /tmp/time.txt ./llama-cli -m /tmp/m.gguf -p "$PROMPT" -n 200 -t 4 -c 2048 -st > /tmp/out.txt 2> /tmp/err.txt
+          RC=$?
+          TPS=$(grep -o 'Generation: [0-9.]* t/s' /tmp/err.txt | tail -1)
+          RSS=$(grep 'Maximum resident set size' /tmp/time.txt | grep -o '[0-9]*')
+          LOAD=$(grep -o 'load time = *[0-9]* ms' /tmp/err.txt | tail -1)
+          {
+            echo "## ${{ matrix.name }}"
+            echo "RC=$RC $TPS ${LOAD:-no_load_time} PEAK_RSS_MB=$(( ${RSS:-0} / 1024 ))"
+            cat /tmp/model_info.txt
+            echo '### answer'
+            echo '```'
+            tail -c 1800 /tmp/out.txt
+            echo '```'
+            echo '### timing'
+            echo '```'
+            grep -E 'Generation:|Prompt:|load time|eval time' /tmp/err.txt | tail -6
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "RESULT>>>${{ matrix.name}} rc=$RC $TPS rss_kb=${RSS:-0} $(cat /tmp/model_info.txt)<<<"
+          exit 0
