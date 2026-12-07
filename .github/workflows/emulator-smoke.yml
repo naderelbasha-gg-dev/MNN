@@ -185,6 +185,9 @@ jobs:
                   if "app:id/" + key in line:
                       print(line.strip()[:190]); sys.exit(0)
               print("MISSING")
+          elif cmd == "keyids":
+              keys = ["et_message","btn_send","gg_load_stage","gg_load_bar","gg_load_retry","layout_model_loading","model_switcher","tv_empty_message"]
+              print(" ".join("%s=%s" % (k, vstate(k)) for k in keys))
           elif cmd == "vtap":
               key = sys.argv[2]
               for line in topdump().splitlines():
@@ -237,27 +240,22 @@ jobs:
           COLD=$(grep -m1 TotalTime "$EV/start.txt" | awk '{print $2}')
           note "cold_start_ms=$COLD (emulator, first frame of MainActivity)"
 
-          echo "phase_launch_vids: $($UI vids)" >> "$EV/phases.txt"
-          echo "phase_launch_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
-          echo "phase_launch_vline_box: $($UI vline layout_model_loading)" >> "$EV/phases.txt"
+          echo "phase_launch_ids: $($UI keyids)" >> "$EV/phases.txt"
           # GG opens the chat with the first local model on launch, so the loading bar is the first screen state.
           if $UI vwait "gg_load_stage" visible 240 > "$EV/t_load_appear.txt" 2>&1; then
             note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt") (dumpsys)"
-            echo "phase_loading_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
-            echo "phase_loading_vline_time: $($UI vline gg_load_time)" >> "$EV/phases.txt"
-            if $UI vwait "gg_load_stage" gone 420 > "$EV/t_load_gone.txt" 2>&1; then
+            echo "phase_loading_ids: $($UI keyids)" >> "$EV/phases.txt"
+            if $UI vwait "gg_load_stage" gone 300 > "$EV/t_load_gone.txt" 2>&1; then
               note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt") (dumpsys)"
             else
-              note "loading_indicator=STILL_THERE_after_420s"
-              echo "phase_stuck_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
-              echo "phase_stuck_retry: $($UI vline gg_load_retry)" >> "$EV/phases.txt"
+              note "loading_indicator=STILL_THERE_after_300s"
+              echo "phase_stuck_ids: $($UI keyids)" >> "$EV/phases.txt"
               echo "phase_stuck_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
               FAIL=1
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
-            echo "phase_never_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
-            echo "phase_never_vline_box: $($UI vline layout_model_loading)" >> "$EV/phases.txt"
+            echo "phase_never_ids: $($UI keyids)" >> "$EV/phases.txt"
             echo "phase_never_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
             FAIL=1
           fi
@@ -270,8 +268,7 @@ jobs:
           fi
 
           $UI texts > "$EV/texts_launch.txt"
-          echo "phase_chat_vids: $($UI vids)" >> "$EV/phases.txt"
-          echo "phase_chat_vline: $($UI vline gg_load_stage)" >> "$EV/phases.txt"
+          echo "phase_chat_ids: $($UI keyids)" >> "$EV/phases.txt"
           echo "phase_probe: $($UI probe)" >> "$EV/phases.txt"
           adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -2 >> "$EV/phases.txt"
 
@@ -326,6 +323,20 @@ jobs:
           grep -E 'vline|probe' /tmp/evidence/phases.txt 2>/dev/null | cut -c1-400 || echo "no phases file"
           echo "==== SUMMARY ===="
           cat /tmp/evidence/summary.txt 2>/dev/null | head -16 || true
+          {
+            echo "## Emulator smoke result"
+            echo '```'
+            cat /tmp/evidence/summary.txt 2>/dev/null || true
+            echo '```'
+            echo "### key view states (V=visible I=invisible G=gone MISSING)"
+            echo '```'
+            grep -aE 'phase_.*_ids|probe' /tmp/evidence/phases.txt 2>/dev/null | cut -c1-400 || true
+            echo '```'
+            echo "### logcat GG/MNN tail"
+            echo '```'
+            grep -aE 'GG|MNN|mnnllm' /tmp/evidence/logcat.txt 2>/dev/null | tail -30 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
