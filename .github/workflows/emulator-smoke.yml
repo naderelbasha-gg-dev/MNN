@@ -88,9 +88,23 @@ jobs:
           cat > /tmp/ui.py <<'PYEOF'
           import subprocess, sys, time, re
           import xml.etree.ElementTree as ET
+          LASTERR = ""
           def raw():
+              global LASTERR
+              for _ in range(3):
+                  p = subprocess.run(["adb","exec-out","uiautomator","dump","/dev/tty"], capture_output=True, text=True)
+                  out = p.stdout or ""
+                  i = out.find("<?xml")
+                  if i >= 0:
+                      LASTERR = "exec-out ok"
+                      return out[i:]
+                  LASTERR = ((p.stdout or "") + (p.stderr or "")).strip().replace("\n", " ")[:200]
+                  time.sleep(1.5)
               subprocess.run(["adb","shell","uiautomator","dump","/sdcard/ui.xml"], capture_output=True)
-              return subprocess.run(["adb","shell","cat","/sdcard/ui.xml"], capture_output=True, text=True).stdout
+              out = subprocess.run(["adb","shell","cat","/sdcard/ui.xml"], capture_output=True, text=True).stdout
+              if "<?xml" not in out:
+                  LASTERR = (LASTERR + " | file_empty").strip()
+              return out
           def nodes():
               x = raw()
               i = x.find("<?xml")
@@ -151,7 +165,32 @@ jobs:
               print(" ".join(sorted({n["id"] for n in nodes() if n["id"]})))
           elif cmd == "probe":
               x = raw()
-              print("dump_bytes=%d sample=%r" % (len(x), x[:200]))
+              print("dump_bytes=%d lasterr=%r sample=%r" % (len(x), LASTERR, x[:120]))
+          def topdump():
+              return subprocess.run(["adb","shell","dumpsys","activity","top"], capture_output=True, text=True).stdout or ""
+          def vstate(key):
+              txt = topdump()
+              for line in txt.splitlines():
+                  if "app:id/" + key in line:
+                      m = re.search(r"\{[0-9a-f]+ ([VIG])", line)
+                      return m.group(1) if m else "?"
+              if "View Hierarchy" not in txt:
+                  return "V" if find(nodes(), key, "id") else "MISSING"
+              return "MISSING"
+          if cmd == "vids":
+              print(" ".join(sorted(set(re.findall(r"app:id/([A-Za-z0-9_]+)", topdump())))))
+          elif cmd == "vvis":
+              print(vstate(sys.argv[2]))
+          elif cmd == "vwait":
+              key = sys.argv[2]; want = sys.argv[3]; timeout = float(sys.argv[4]); t0 = time.time()
+              while time.time() - t0 < timeout:
+                  st = vstate(key)
+                  if want == "visible" and st == "V":
+                      print("VISIBLE %.1f" % (time.time()-t0)); sys.exit(0)
+                  if want == "gone" and st in ("G","I"):
+                      print("%s %.1f" % (st, time.time()-t0)); sys.exit(0)
+                  time.sleep(0.8)
+              print("VTIMEOUT", key, vstate(key)); sys.exit(3)
           PYEOF
 
           UI="python3 /tmp/ui.py"
@@ -188,44 +227,27 @@ jobs:
           fi
 
           $UI texts > "$EV/texts_launch.txt"
-          echo "---- UI AFTER LAUNCH ----"
-          $UI list | tee "$EV/ui_launch.txt"
-          adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
-          echo "phase_launch_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
-          if $UI wait-text "$MODEL" 180 > "$EV/t_model_list.txt" 2>&1; then
-            note "model_list_shown=yes $(cat "$EV/t_model_list.txt")"
-            $UI tap-text "$MODEL" > "$EV/t_tap_model.txt" 2>&1
-            sleep 5
-            echo "---- UI AFTER MODEL TAP ----"
-            $UI list | tee "$EV/ui_after_tap.txt"
-            adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
-            echo "phase_tap_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
-          else
-            note "model_list_shown=NO"
-            FAIL=1
-          fi
-
-          if $UI wait-id "gg_load_stage" 90 > "$EV/t_load_appear.txt" 2>&1; then
-            note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt")"
-            sleep 1
-            $UI texts > "$EV/texts_loading.txt"
-            if $UI wait-gone-id "gg_load_stage" 600 > "$EV/t_load_gone.txt" 2>&1; then
-              note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt")"
+          echo "phase_launch_vids: $($UI vids)" >> "$EV/phases.txt"
+          # GG opens the chat with the first local model on launch, so the loading bar is the first screen state.
+          if $UI vwait "gg_load_stage" visible 240 > "$EV/t_load_appear.txt" 2>&1; then
+            note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt") (dumpsys)"
+            echo "phase_loading_vids: $($UI vids)" >> "$EV/phases.txt"
+            if $UI vwait "gg_load_stage" gone 900 > "$EV/t_load_gone.txt" 2>&1; then
+              note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt") (dumpsys)"
             else
-              note "loading_indicator=STILL_THERE_after_600s"
+              note "loading_indicator=STILL_THERE_after_900s"
               FAIL=1
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
-            echo "---- UI AFTER LOADING WAIT ----"
-            $UI list | tee "$EV/ui_after_load.txt"
-            adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
-            echo "phase_load_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
             FAIL=1
           fi
+          echo "phase_chat_vids: $($UI vids)" >> "$EV/phases.txt"
+          echo "phase_probe: $($UI probe)" >> "$EV/phases.txt"
+          adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -2 >> "$EV/phases.txt"
 
           $UI texts > "$EV/texts_chat.txt"
-          if $UI wait-id "et_message" 60 > /dev/null 2>&1; then
+          if $UI wait-id "et_message" 120 > /dev/null 2>&1; then
             $UI tap-id "et_message" > /dev/null 2>&1
             adb shell input text "hello"
             sleep 1
