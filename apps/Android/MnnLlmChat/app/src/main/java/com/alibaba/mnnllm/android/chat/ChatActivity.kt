@@ -517,6 +517,7 @@ class ChatActivity : AppCompatActivity() {
         this.chatInputModule!!.onLoadingStatesChanged(loading)
         layoutModelLoading!!.visibility =
             if (loading) View.VISIBLE else View.GONE
+        if (loading) startGgLoadTicker() else stopGgLoadTicker()
         if (supportActionBar != null) {
             supportActionBar!!.setDisplayHomeAsUpEnabled(true)
             binding.modelSwitcher.text = modelName
@@ -530,6 +531,62 @@ class ChatActivity : AppCompatActivity() {
                 ApiServiceManager.startApiService(this, modelId)
             }
         }
+    }
+
+    // GG: opening a model can take a while, and a bare spinning circle looks like a freeze.
+    // This shows the step it is on, a counter that keeps moving, and never spins forever.
+    private val ggUi = android.os.Handler(android.os.Looper.getMainLooper())
+    private var ggLoadTick: Runnable? = null
+    private var ggLoadWarned = false
+    private var ggLoadGaveUp = false
+
+    private fun startGgLoadTicker() {
+        stopGgLoadTicker()
+        ggLoadWarned = false
+        ggLoadGaveUp = false
+        val stageView = findViewById<android.widget.TextView>(R.id.gg_load_stage)
+        val timeView = findViewById<android.widget.TextView>(R.id.gg_load_time)
+        val bar = findViewById<android.widget.ProgressBar>(R.id.gg_load_bar)
+        val retry = findViewById<android.widget.Button>(R.id.gg_load_retry)
+        retry.visibility = View.GONE
+        retry.setOnClickListener { recreate() }
+        val r = object : Runnable {
+            override fun run() {
+                val secs = if (GgLoad.startedAt > 0L)
+                    ((System.currentTimeMillis() - GgLoad.startedAt) / 1000L).toInt() else 0
+                stageView.text = if (GgLoad.stage.isBlank()) "بجهّز الموديل" else GgLoad.stage
+                val pct = GgLoad.percent
+                if (pct >= 0) {
+                    bar.visibility = View.VISIBLE
+                    bar.progress = pct
+                } else {
+                    bar.visibility = View.GONE
+                }
+                val sb = StringBuilder()
+                sb.append(secs).append(" ثانية")
+                if (pct >= 0) sb.append(" · ").append(pct).append("%")
+                if (secs >= 90) {
+                    if (!ggLoadWarned) ggLoadWarned = true
+                    sb.append("\nلسه بيفتح، مش معلّق")
+                }
+                timeView.text = sb.toString()
+                if (secs >= 300 && !ggLoadGaveUp) {
+                    ggLoadGaveUp = true
+                    retry.visibility = View.VISIBLE
+                    android.util.Log.w("GG", "model open passed 300s, stage=" + GgLoad.stage)
+                    com.alibaba.mnnllm.android.chat.GgCmdRunner.log(
+                        this@ChatActivity, "load", "فتح الموديل عدّى 300 ثانية", "warn")
+                }
+                ggUi.postDelayed(this, 1000L)
+            }
+        }
+        ggLoadTick = r
+        ggUi.post(r)
+    }
+
+    private fun stopGgLoadTicker() {
+        ggLoadTick?.let { ggUi.removeCallbacks(it) }
+        ggLoadTick = null
     }
 
     /**

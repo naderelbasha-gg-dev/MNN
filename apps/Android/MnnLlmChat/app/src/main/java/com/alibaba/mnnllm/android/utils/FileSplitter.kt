@@ -125,7 +125,7 @@ object FileSplitter {
      * @param outputFile The output file to merge into
      * @return true if merge was successful
      */
-    fun mergeFiles(splitInfo: SplitInfo, chunksDir: File, outputFile: File): Boolean {
+    fun mergeFiles(splitInfo: SplitInfo, chunksDir: File, outputFile: File, onProgress: ((Int) -> Unit)? = null): Boolean {
         if (!chunksDir.exists()) {
             Log.e(TAG, "Chunks directory does not exist: ${chunksDir.absolutePath}")
             return false
@@ -172,6 +172,7 @@ object FileSplitter {
             }
             
             var totalBytesWritten = 0L
+            var ggLastPct = -1
             
             FileOutputStream(outputFile).use { outputStream ->
                 for (chunkInfo in sortedChunks) {
@@ -187,6 +188,11 @@ object FileSplitter {
                             outputStream.write(buffer, 0, bytesRead)
                             chunkBytesWritten += bytesRead
                             totalBytesWritten += bytesRead
+                            val ggPct = ((totalBytesWritten * 100) / splitInfo.originalFileSize).toInt().coerceIn(0, 100)
+                            if (ggPct != ggLastPct) {
+                                ggLastPct = ggPct
+                                onProgress?.invoke(ggPct)
+                            }
                         }
                         
                         if (chunkBytesWritten != chunkInfo.chunkSize) {
@@ -259,7 +265,7 @@ object FileSplitter {
      * @param modelDir Directory containing the model files
      * @return true if all files were successfully merged
      */
-    fun mergeAllSplitFiles(modelDir: File): Boolean {
+    fun mergeAllSplitFiles(modelDir: File, onProgress: ((Int) -> Unit)? = null): Boolean {
         val splitInfoFile = File(modelDir, "splits_info.json")
         val splitInfo = loadSplitInfo(splitInfoFile) ?: return true // No split info, nothing to merge
         
@@ -299,7 +305,7 @@ object FileSplitter {
             }
             
             Log.d(TAG, "Starting merge for file: $originalFileName")
-            val merged = mergeFiles(splitInfo, modelDir, outputFile)
+            val merged = mergeFiles(splitInfo, modelDir, outputFile, onProgress)
             
             if (!merged) {
                 Log.e(TAG, "CRITICAL: Failed to merge file $originalFileName")

@@ -65,6 +65,7 @@ class LlmSession (
     override fun load() {
         Log.d(TAG, "MNN_DEBUG load begin modelId: $modelId backend: $backendType")
         modelLoading = true
+        com.alibaba.mnnllm.android.chat.GgLoad.begin()
         isQnn = ModelTypeUtils.isQnnModel(modelId)
 
         checkAndMergeSplitFiles()
@@ -127,6 +128,7 @@ class LlmSession (
         // history kept. Both are needed, so both are set here.
         llmConfig.promptCache = true
         Log.d(TAG, "MNN_DEBUG load initNative")
+        com.alibaba.mnnllm.android.chat.GgLoad.say("بفتح الموديل")
         nativePtr = initNative(
                 configPath,
                 historyStringList,
@@ -143,6 +145,7 @@ class LlmSession (
             Log.e(TAG, "Model load failed - native initialization returned null pointer")
             throw IllegalStateException("Model load failed - the model module could not be loaded")
         }
+        com.alibaba.mnnllm.android.chat.GgLoad.done()
         if (releaseRequested) {
             release()
         }
@@ -168,7 +171,10 @@ class LlmSession (
                 
                 if (FileSplitter.needsMerging(modelDir)) {
                     Log.d(TAG, "Found split files that need merging in ${modelDir.absolutePath}")
-                    val success = FileSplitter.mergeAllSplitFiles(modelDir)
+                    com.alibaba.mnnllm.android.chat.GgLoad.say("بدمج الملفات", 0)
+                    val success = FileSplitter.mergeAllSplitFiles(modelDir) { p ->
+                        com.alibaba.mnnllm.android.chat.GgLoad.say("بدمج الملفات", p)
+                    }
                     if (success) {
                         Log.d(TAG, "Successfully merged split files for model: $modelId")
                     } else {

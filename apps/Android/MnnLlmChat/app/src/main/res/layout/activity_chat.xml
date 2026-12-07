@@ -357,13 +357,58 @@
         android:fitsSystemWindows="true"
         android:visibility="gone">
 
-        <com.github.ybq.android.spinkit.SpinKitView
-            android:id="@+id/model_list_loading_view"
-            style="@style/SpinKitView.Large.FadingCircle"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_centerInParent="true"
-            app:SpinKit_Color="?colorPrimary" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingLeft="24dp"
+            android:paddingRight="24dp">
+
+            <com.github.ybq.android.spinkit.SpinKitView
+                android:id="@+id/model_list_loading_view"
+                style="@style/SpinKitView.Large.FadingCircle"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                app:SpinKit_Color="?colorPrimary" />
+
+            <TextView
+                android:id="@+id/gg_load_stage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp"
+                tools:text="بفتح الموديل" />
+
+            <TextView
+                android:id="@+id/gg_load_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textColor="#CCFFFFFF"
+                android:textSize="13sp"
+                tools:text="12 ثانية" />
+
+            <ProgressBar
+                android:id="@+id/gg_load_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="220dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/gg_load_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="جرّب تاني"
+                android:visibility="gone" />
+        </LinearLayout>
     </RelativeLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -396,8 +396,16 @@ class ChatInputComponent(
         }
     }
 
+    private var ggSavedHint: CharSequence? = null
+
     fun onLoadingStatesChanged(loading: Boolean) {
         this.updateSenderButton()
+        if (::editUserMessage.isInitialized) {
+            if (ggSavedHint == null) ggSavedHint = editUserMessage.hint
+            editUserMessage.isEnabled = !loading
+            editUserMessage.hint =
+                if (loading) "الموديل لسه بيفتح… استنى شوية" else ggSavedHint
+        }
         if (!loading && ModelTypeUtils.isAudioModel(currentModelId)) {
             voiceRecordingModule.onEnabled()
         }
