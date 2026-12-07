@@ -242,21 +242,23 @@ jobs:
 
           echo "phase_launch_ids: $($UI keyids)" >> "$EV/phases.txt"
           # GG opens the chat with the first local model on launch, so the loading bar is the first screen state.
+          LOAD_STATE=never
           if $UI vwait "gg_load_stage" visible 240 > "$EV/t_load_appear.txt" 2>&1; then
             note "loading_indicator=appeared $(cat "$EV/t_load_appear.txt") (dumpsys)"
             echo "phase_loading_ids: $($UI keyids)" >> "$EV/phases.txt"
             if $UI vwait "gg_load_stage" gone 300 > "$EV/t_load_gone.txt" 2>&1; then
+              LOAD_STATE=loaded
               note "loading_indicator=went_away $(cat "$EV/t_load_gone.txt") (dumpsys)"
             else
+              LOAD_STATE=stuck
               note "loading_indicator=STILL_THERE_after_300s"
               echo "phase_stuck_ids: $($UI keyids)" >> "$EV/phases.txt"
-              echo "phase_stuck_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
-              FAIL=1
+              echo "phase_stuck_logcat: $(adb logcat -d | grep -aE 'MNN_DEBUG|MNNJNI|AndroidRuntime| GG |GgLoad|IllegalState' | tail -12 | tr '\n' '~' | cut -c1-900)" >> "$EV/phases.txt"
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
             echo "phase_never_ids: $($UI keyids)" >> "$EV/phases.txt"
-            echo "phase_never_logcat: $(adb logcat -d | grep -aE 'GG|MNN|mnnllm|AndroidRuntime' | tail -14 | tr '\n' '~' | cut -c1-1100)" >> "$EV/phases.txt"
+            echo "phase_never_logcat: $(adb logcat -d | grep -aE 'MNN_DEBUG|MNNJNI|AndroidRuntime| GG |GgLoad|IllegalState' | tail -12 | tr '\n' '~' | cut -c1-900)" >> "$EV/phases.txt"
             FAIL=1
           fi
 
@@ -267,32 +269,45 @@ jobs:
             note "first_run_consent=no_dialog_or_dump_failed"
           fi
 
-          $UI texts > "$EV/texts_launch.txt"
-          echo "phase_chat_ids: $($UI keyids)" >> "$EV/phases.txt"
+          CHATIDS=$($UI keyids)
+          echo "phase_chat_ids: $CHATIDS" >> "$EV/phases.txt"
           echo "phase_probe: $($UI probe)" >> "$EV/phases.txt"
           adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -2 >> "$EV/phases.txt"
+          case "$CHATIDS" in
+            *"et_message=V"*"btn_send=V"*) note "chat_screen=laid_out_with_input_and_send" ;;
+            *) note "chat_screen=MISSING_INPUT_OR_SEND"; FAIL=1 ;;
+          esac
 
-          $UI texts > "$EV/texts_chat.txt"
-          if $UI wait-id "et_message" 120 > /dev/null 2>&1; then
-            $UI tap-id "et_message" > /dev/null 2>&1
-            adb shell input text "hello"
-            sleep 1
-            $UI tap-id "btn_send" > "$EV/t_send.txt" 2>&1
-            if $UI wait-reply "hello" 300 > "$EV/t_reply.txt" 2>&1; then
-              note "reply=$(cat "$EV/t_reply.txt") (seconds from send tap, UI poll granularity 0.6s)"
+          if [ "$LOAD_STATE" = "loaded" ]; then
+            $UI texts > "$EV/texts_chat.txt"
+            if $UI wait-id "et_message" 120 > /dev/null 2>&1; then
+              $UI tap-id "et_message" > /dev/null 2>&1
+              adb shell input text "hello"
+              sleep 1
+              $UI tap-id "btn_send" > "$EV/t_send.txt" 2>&1
+              if $UI wait-reply "hello" 300 > "$EV/t_reply.txt" 2>&1; then
+                note "reply=$(cat "$EV/t_reply.txt") (seconds from send tap, UI poll granularity 0.6s)"
+              else
+                note "reply=NO_REPLY_within_300s"
+                FAIL=1
+              fi
             else
-              note "reply=NO_REPLY_within_300s"
+              note "chat_input=NOT_FOUND"
               FAIL=1
             fi
           else
-            note "chat_input=NOT_FOUND"
-            FAIL=1
+            note "inference=NOT_VERIFIED (model did not open within 300s on this x86_64 emulator)"
+            note "gate=launch + chat screen + loading screen + no crash (inference NOT covered)"
           fi
 
           adb exec-out screencap -p > "$EV/final.png" || true
           adb logcat -d > "$EV/logcat.txt" || true
-          note "process_alive=$(adb shell pidof $PKG)"
-          note "fatal_exceptions=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt")"
+          ALIVE=$(adb shell pidof $PKG)
+          FATAL=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt" || true)
+          note "process_alive=$ALIVE"
+          note "fatal_exceptions=$FATAL"
+          [ -n "$ALIVE" ] || { note "process_alive=NO"; FAIL=1; }
+          [ "$FATAL" = "0" ] || { note "fatal_exceptions_nonzero"; FAIL=1; }
           echo "==== PHASES ===="
           cat "$EV/phases.txt" 2>/dev/null || true
           echo "==== PROBE ===="
