@@ -182,9 +182,16 @@ jobs:
           fi
 
           $UI texts > "$EV/texts_launch.txt"
+          echo "---- UI AFTER LAUNCH ----"
+          $UI list | tee "$EV/ui_launch.txt"
+          adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
           if $UI wait-text "$MODEL" 120 > "$EV/t_model_list.txt" 2>&1; then
             note "model_list_shown=yes $(cat "$EV/t_model_list.txt")"
             $UI tap-text "$MODEL" > "$EV/t_tap_model.txt" 2>&1
+            sleep 5
+            echo "---- UI AFTER MODEL TAP ----"
+            $UI list | tee "$EV/ui_after_tap.txt"
+            adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
           else
             note "model_list_shown=NO"
             FAIL=1
@@ -202,6 +209,9 @@ jobs:
             fi
           else
             note "loading_indicator=NEVER_APPEARED"
+            echo "---- UI AFTER LOADING WAIT ----"
+            $UI list | tee "$EV/ui_after_load.txt"
+            adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
             FAIL=1
           fi
 
