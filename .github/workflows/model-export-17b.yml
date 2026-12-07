@@ -17,6 +17,18 @@ jobs:
           set -e
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet transformers safetensors MNN sentencepiece tqdm yaspin numpy onnx onnxslim onnxruntime protobuf Pillow Requests
+      - name: fix execstack
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf
+          MC=$(command -v mnnconvert || true)
+          if [ -z "$MC" ]; then MC=$(python -c "import MNN,os;print(os.path.join(os.path.dirname(MNN.__file__),'..','..','..','bin','mnnconvert'))"); fi
+          echo "mnnconvert candidate: $MC"
+          patchelf --clear-execstack "$MC" || echo "patchelf on binary failed"
+          for so in $(python -c "import MNN,os;print(os.path.dirname(MNN.__file__))")/_mnncengine*.so; do patchelf --clear-execstack "$so" || echo "patchelf on so failed"; done
+          "$MC" --version || true
+          echo "MC=$MC" >> "$GITHUB_ENV"
       - name: fetch model
         run: |
           set -e
@@ -31,7 +43,7 @@ jobs:
         run: |
           set -e
           cd transformers/llm/export
-          python llmexport.py --path /tmp/src --export mnn --quant_bit 4 --quant_block 64 --sym --seperate_embed --dst_path /tmp/out
+          python llmexport.py --path /tmp/src --export mnn --quant_bit 4 --quant_block 64 --sym --seperate_embed --dst_path /tmp/out --mnnconvert "$MC"
           ls -l /tmp/out
       - name: sanity inference
         continue-on-error: true
