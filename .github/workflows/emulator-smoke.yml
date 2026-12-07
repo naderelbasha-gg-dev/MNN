@@ -27,11 +27,14 @@ jobs:
       - name: Build MNN native libs for x86_64 (emulator only)
         run: |
           set -eux
+          python3 -m pip install --quiet --user "cmake==3.31.6"
+          export PATH="$HOME/.local/bin:$PATH"
+          cmake --version
           export ANDROID_NDK="$ANDROID_HOME/ndk/27.2.12479018"
           cd project/android
           mkdir -p build_64
           cd build_64
-          cmake ../../../ -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI=x86_64 -DANDROID_STL=c++_static -DANDROID_NATIVE_API_LEVEL=android-21 -DMNN_USE_SSE=ON -DMNN_USE_LOGCAT=true -DMNN_LOW_MEMORY=ON -DMNN_BUILD_LLM=ON -DMNN_SUPPORT_TRANSFORMER_FUSE=ON -DMNN_CPU_WEIGHT_DEQUANT_GEMM=true -DMNN_BUILD_OPENCV=ON -DMNN_IMGCODECS=ON -DMNN_BUILD_AUDIO=ON -DLLM_SUPPORT_AUDIO=ON -DLLM_SUPPORT_VISION=ON -DMNN_BUILD_DIFFUSION=ON -DMNN_SEP_BUILD=OFF -DBUILD_PLUGIN=ON -DMNN_QNN=OFF -DCMAKE_INSTALL_PREFIX=.
+          ../build_64.sh -DANDROID_ABI=x86_64 -DMNN_USE_SSE=ON -DMNN_LOW_MEMORY=true -DMNN_CPU_WEIGHT_DEQUANT_GEMM=true -DMNN_BUILD_LLM=true -DMNN_SUPPORT_TRANSFORMER_FUSE=true -DMNN_USE_LOGCAT=true -DLLM_SUPPORT_VISION=true -DMNN_BUILD_OPENCV=true -DMNN_IMG_CODECS=true -DLLM_SUPPORT_AUDIO=true -DMNN_BUILD_AUDIO=true -DMNN_BUILD_DIFFUSION=ON -DMNN_SEP_BUILD=OFF -DBUILD_PLUGIN=ON -DMNN_QNN=OFF -DCMAKE_INSTALL_PREFIX=.
           make install -j"$(nproc)"
           ls -l lib | head -20
       - name: Point the app at x86_64 for this emulator build
