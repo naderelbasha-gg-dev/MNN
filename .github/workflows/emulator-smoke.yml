@@ -82,6 +82,7 @@ jobs:
           EV=/tmp/evidence
           mkdir -p "$EV"
           : > "$EV/summary.txt"
+          : > "$EV/phases.txt"
           note() { echo "[SMOKE] $*" | tee -a "$EV/summary.txt"; }
 
           cat > /tmp/ui.py <<'PYEOF'
@@ -146,6 +147,11 @@ jobs:
               print("NO_REPLY"); sys.exit(3)
           elif cmd == "texts":
               for t in sorted({n["text"].strip() for n in nodes() if n["text"].strip()}): print(t)
+          elif cmd == "ids":
+              print(" ".join(sorted({n["id"] for n in nodes() if n["id"]})))
+          elif cmd == "probe":
+              x = raw()
+              print("dump_bytes=%d sample=%r" % (len(x), x[:200]))
           PYEOF
 
           UI="python3 /tmp/ui.py"
@@ -185,13 +191,15 @@ jobs:
           echo "---- UI AFTER LAUNCH ----"
           $UI list | tee "$EV/ui_launch.txt"
           adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
-          if $UI wait-text "$MODEL" 120 > "$EV/t_model_list.txt" 2>&1; then
+          echo "phase_launch_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
+          if $UI wait-text "$MODEL" 180 > "$EV/t_model_list.txt" 2>&1; then
             note "model_list_shown=yes $(cat "$EV/t_model_list.txt")"
             $UI tap-text "$MODEL" > "$EV/t_tap_model.txt" 2>&1
             sleep 5
             echo "---- UI AFTER MODEL TAP ----"
             $UI list | tee "$EV/ui_after_tap.txt"
             adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
+            echo "phase_tap_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
           else
             note "model_list_shown=NO"
             FAIL=1
@@ -212,6 +220,7 @@ jobs:
             echo "---- UI AFTER LOADING WAIT ----"
             $UI list | tee "$EV/ui_after_load.txt"
             adb shell dumpsys activity activities | grep -i "ResumedActivity" | head -3
+            echo "phase_load_ids: $($UI ids | sed 's|com.alibaba.mnnllm.android:id/||g')" >> "$EV/phases.txt"
             FAIL=1
           fi
 
@@ -238,6 +247,12 @@ jobs:
           note "fatal_exceptions=$(grep -c 'FATAL EXCEPTION' "$EV/logcat.txt")"
           echo "==== SUMMARY ===="
           cat "$EV/summary.txt"
+          echo "==== PHASES ===="
+          cat "$EV/phases.txt" 2>/dev/null || true
+          echo "==== PROBE ===="
+          $UI probe
+          echo "==== FOCUS ===="
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -3
           [ "$FAIL" = 0 ] || exit 1
           SMOKE_EOF
           chmod +x /tmp/smoke.sh
@@ -255,6 +270,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048
           script: bash /tmp/smoke.sh
+      - name: Show evidence
+        if: always()
+        run: |
+          echo "==== SUMMARY ===="
+          cat /tmp/evidence/summary.txt 2>/dev/null | head -14 || true
+          echo "==== PHASES ===="
+          cat /tmp/evidence/phases.txt 2>/dev/null | cut -c1-600 || echo "no phases file"
+          echo "==== FOCUS ===="
+          adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -2 || true
+          echo "==== UI LOAD PHASE ===="
+          grep -v '^$' /tmp/evidence/ui_after_load.txt 2>/dev/null | head -18 || true
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
