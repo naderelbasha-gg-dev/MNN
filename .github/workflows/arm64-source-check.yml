@@ -1,0 +1,136 @@
+name: arm64-source-check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mnn-src:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - name: machine
+        run: |
+          uname -m
+          nproc
+          free -m | head -2
+      - name: deps
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ curl
+          cmake --version | head -1
+      - name: clone MNN
+        run: |
+          set -e
+          git clone --depth 1 --branch 3.6.2 https://github.com/alibaba/MNN.git /tmp/MNN
+          git -C /tmp/MNN rev-parse --short HEAD
+      - name: configure
+        run: |
+          set -e
+          cmake -S /tmp/MNN -B /tmp/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMNN_BUILD_LLM=ON \
+            -DMNN_LOW_MEMORY=ON \
+            -DMNN_ARM82=ON \
+            -DMNN_SUPPORT_TRANSFORMER_FUSE=ON \
+            -DMNN_BUILD_SHARED_LIBS=ON \
+            -DMNN_USE_THREAD_POOL=ON \
+            -DMNN_BUILD_TEST=OFF \
+            -DMNN_BUILD_BENCHMARK=OFF \
+            -DMNN_LLM_BUILD_DEMO=ON
+      - name: build llm_demo
+        run: |
+          set -e
+          cmake --build /tmp/build --target llm_demo -j"$(nproc)"
+          find /tmp/build -name llm_demo -type f
+      - name: fetch model
+        run: |
+          set -e
+          mkdir -p /tmp/m
+          B=https://huggingface.co/taobao-mnn/Qwen3-0.6B-MNN/resolve/main
+          for f in config.json llm.mnn llm.mnn.json llm.mnn.weight llm_config.json tokenizer.mtok; do
+            curl -sSLf -o /tmp/m/$f "$B/$f"
+          done
+          ls -l /tmp/m
+      - name: generate on mnn source build
+        run: |
+          set +e
+          DEMO=$(find /tmp/build -name llm_demo -type f | head -1)
+          echo "DEMO=$DEMO"
+          if [ -z "$DEMO" ]; then
+            echo "MNN_SRC>>>NO_DEMO_BINARY<<<"
+            echo "MNN_SRC>>>NO_DEMO_BINARY<<<" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "اكتب جملة واحدة قصيرة عن القهوة" > /tmp/prompt.txt
+          LIBDIR=$(dirname "$DEMO")
+          LD_LIBRARY_PATH="$LIBDIR:/tmp/build" timeout 1200 "$DEMO" /tmp/m/config.json /tmp/prompt.txt 48 > /tmp/out.txt 2>&1
+          RC=$?
+          echo "---- mnn source output (rc=$RC) ----"
+          cat /tmp/out.txt
+          if grep -qi 'in error state\|LLM init error\|Cannot open LLM' /tmp/out.txt; then
+            GATE=FAIL_MODEL_ERROR
+          elif grep -qP '[\x{0600}-\x{06FF}]{5,}' /tmp/out.txt; then
+            GATE=PASS_ANSWER_TEXT
+          else
+            GATE=FAIL_NO_ANSWER
+          fi
+          {
+            echo "## MNN from source (low-bit) on arm64"
+            echo "GATE=$GATE rc=$RC demo=$DEMO"
+            echo '```'
+            tail -c 2500 /tmp/out.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "MNN_SRC>>>$GATE<<<"
+          [ "$GATE" = "PASS_ANSWER_TEXT" ] || exit 1
+  llamacpp:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: fetch llama.cpp arm64 build
+        run: |
+          set -e
+          URL=$(curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep -o 'https://[^"]*bin-ubuntu-arm64\.tar\.gz' | head -1)
+          echo "URL=$URL"
+          mkdir -p /tmp/lc
+          curl -sSLf -o /tmp/lc/lc.tar.gz "$URL"
+          tar -xzf /tmp/lc/lc.tar.gz -C /tmp/lc
+          find /tmp/lc -type f -name 'llama-cli' | head -3
+      - name: fetch gguf
+        run: |
+          set -e
+          curl -sSLf -o /tmp/q4.gguf 'https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf'
+          ls -l /tmp/q4.gguf
+      - name: generate with llama.cpp
+        run: |
+          set +e
+          CLI=$(find /tmp/lc -type f -name 'llama-cli' | head -1)
+          echo "CLI=$CLI"
+          if [ -z "$CLI" ]; then
+            echo "LLAMACPP>>>NO_BINARY<<<"
+            echo "LLAMACPP>>>NO_BINARY<<<" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          D=$(dirname "$CLI")
+          cd "$D" || exit 1
+          LD_LIBRARY_PATH="$D" timeout 600 ./llama-cli -m /tmp/q4.gguf -p "اكتب جملة واحدة قصيرة عن القهوة" -n 48 -t 4 -no-cnv --no-warmup --no-display-prompt > /tmp/lc.txt 2>&1
+          RC=$?
+          echo "---- llama.cpp output (rc=$RC) ----"
+          tail -c 2500 /tmp/lc.txt
+          if grep -qP '[\x{0600}-\x{06FF}]{5,}' /tmp/lc.txt; then
+            GATE=PASS_ANSWER_TEXT
+          elif grep -qi 'error\|failed' /tmp/lc.txt; then
+            GATE=FAIL_ERROR
+          else
+            GATE=FAIL_NO_ANSWER
+          fi
+          {
+            echo "## llama.cpp Q4_K_M on arm64"
+            echo "GATE=$GATE rc=$RC"
+            echo '```'
+            tail -c 2000 /tmp/lc.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LLAMACPP>>>$GATE<<<"
+          [ "$GATE" = "PASS_ANSWER_TEXT" ] || exit 1
