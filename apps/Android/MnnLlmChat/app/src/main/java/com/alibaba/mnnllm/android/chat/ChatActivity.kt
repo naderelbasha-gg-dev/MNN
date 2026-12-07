@@ -30,6 +30,7 @@ import com.alibaba.mnnllm.android.utils.FileUtils
 import com.alibaba.mnnllm.android.chat.chatlist.ChatListComponent
 import com.alibaba.mnnllm.android.chat.chatlist.ChatViewHolders
 import com.alibaba.mnnllm.android.chat.input.ChatInputComponent
+import com.alibaba.mnnllm.android.cloud.GgCloud
 import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.databinding.ActivityChatBinding
 import com.alibaba.mnnllm.android.llm.AudioDataListener
@@ -240,6 +241,7 @@ class ChatActivity : AppCompatActivity() {
             setOnStopGenerating{
                 GgSpeaker.stop()
                 GgTools.cancelAll()
+                GgCloud.requestStop()
                 chatPresenter.stopGenerate()
             }
         }
@@ -697,38 +699,117 @@ class ChatActivity : AppCompatActivity() {
         return chatPresenter.sendMessage(userData)
     }
 
-    private fun cloudModeOn(): Boolean =
-        getSharedPreferences("cloud_providers", MODE_PRIVATE).getBoolean("chat_cloud", false)
+    private fun cloudModeOn(): Boolean {
+        // GG: the cloud model is the normal path once a key is saved and the data notice is
+        // accepted, because the phone cannot answer at a speed he is willing to wait for. The
+        // local model stays as the fallback, and the menu switch still turns cloud off for good.
+        val cp = com.alibaba.mnnllm.android.main.CloudProviders
+        val id = cp.selected(this)
+        val ready = cp.hasKey(this, id) && cp.accepted(this, id)
+        return getSharedPreferences("cloud_providers", MODE_PRIVATE).getBoolean("chat_cloud", ready)
+    }
 
     private fun showCloudSubtitle() {
         supportActionBar?.subtitle = if (cloudModeOn()) {
             "Cloud: " + com.alibaba.mnnllm.android.main.CloudProviders.byId(
-                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label
-        } else null
+                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label +
+                " · " + GgCloud.capLine(this)
+        } else "محلي"
     }
 
-    /** Cloud mode: this one message goes to the provider he picked, with his own key, through the data wall. */
+    /**
+     * Cloud mode: the same chat, answered by the free cloud model with his own key. The words stream
+     * into the bubble as they arrive, every tool the model calls runs on the phone and shows as a
+     * line above the answer, and a destructive command asks once before it runs. With no network,
+     * or no key, the same message is answered by the local model and the bubble says so.
+     */
     private fun sendViaCloud(userData: ChatDataItem) {
-        val q = userData.text ?: return
-        val id = com.alibaba.mnnllm.android.main.CloudProviders.selected(this)
+        val cp = com.alibaba.mnnllm.android.main.CloudProviders
+        val id = cp.selected(this)
+        if (!GgCloud.online(this)) {
+            Toast.makeText(this, "مفيش نت، هرد بالموديل المحلي.", Toast.LENGTH_LONG).show()
+            lifecycleScope.launch { handleSendMessage(userData) }
+            return
+        }
+        if (!cp.hasKey(this, id) || !cp.accepted(this, id)) {
+            Toast.makeText(this, "مفيش مفتاح كلاود محفوظ. حطّه من إعدادات جي جي ← الكلاود. هرد بالمحلي دلوقتي.", Toast.LENGTH_LONG).show()
+            lifecycleScope.launch { handleSendMessage(userData) }
+            return
+        }
         chatListComponent.onStartSendMessage(userData)
         val item = chatListComponent.recentItem
         item?.loading = true
         item?.forceShowLoadingWithText = false
         setIsGenerating(true)
-        Thread {
-            val r = com.alibaba.mnnllm.android.main.CloudProviders.ask(
-                this, id, q, "You are a direct and concise assistant. Reply in the user's language.")
-            runOnUiThread {
-                if (item != null) {
-                    item.loading = false
-                    item.text = r
-                    item.displayText = r
-                    chatListComponent.updateAssistantResponse(item)
-                }
-                setIsGenerating(false)
-                GgVoice.maybeSpeak(this@ChatActivity, r)
+
+        val logs = StringBuilder()
+        val live = StringBuilder()
+        var lastPaint = 0L
+        fun paint(force: Boolean) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (!force && now - lastPaint < 150L) return
+            lastPaint = now
+            val sb = StringBuilder()
+            if (logs.isNotEmpty()) sb.append(logs.toString().trimEnd())
+            if (live.isNotEmpty()) {
+                if (sb.isNotEmpty()) sb.append("\n\n")
+                sb.append(live)
             }
+            val body = sb.toString().ifBlank { "…" }
+            if (item != null) {
+                item.displayText = body
+                item.text = body
+                chatListComponent.updateAssistantResponse(item)
+            }
+        }
+
+        val history = chatListComponent.getCurrentChatHistory().mapNotNull { h ->
+            val t = h.text ?: h.displayText
+            if (t.isNullOrBlank()) null
+            else GgCloud.Turn(if (h.type == ChatViewHolders.USER) "user" else "assistant", t)
+        }
+        val system = GgAssistant.GG_PROMPT + "\n" + GgMemory.promptBlock(this) +
+            "\nفي الوضع السحابي عندك أدوات حقيقية بتتنفذ على الموبايل: search_web و search_images و " +
+            "search_videos و generate_image و fetch_link و remember و run_termux. استخدمها بدل التاجات لما ينفع. " +
+            "الأمر الخطير بيسأل نادر قبل ما يتنفذ، فمتعتمدش عليه قبل ما تشوف نتيجته."
+
+        Thread {
+            GgCloud.run(
+                this@ChatActivity,
+                history,
+                system,
+                onLog = { line ->
+                    runOnUiThread {
+                        logs.append(line).append("\n")
+                        live.clear()
+                        paint(true)
+                    }
+                },
+                onDelta = { piece ->
+                    runOnUiThread {
+                        live.append(piece)
+                        paint(false)
+                    }
+                },
+                onAnswer = { answer ->
+                    runOnUiThread {
+                        if (item != null) item.loading = false
+                        live.clear()
+                        logs.append(answer.trimEnd())
+                        paint(true)
+                        setIsGenerating(false)
+                        GgVoice.maybeSpeak(this@ChatActivity, answer)
+                    }
+                },
+                onError = { err ->
+                    runOnUiThread {
+                        if (item != null) item.loading = false
+                        live.clear()
+                        logs.append("⚠️ ").append(err).append("\n")
+                        paint(true)
+                        setIsGenerating(false)
+                    }
+                })
         }.start()
     }
 
@@ -1182,18 +1263,21 @@ class ChatActivity : AppCompatActivity() {
             Toast.makeText(this, "Please wait for current generation to complete before switching models", Toast.LENGTH_SHORT).show()
             return
         }
-        lifecycleScope.launch {
-            val availableModels = getAvailableModels()
-            val modelFilter: (ModelItemWrapper) -> Boolean = { modelWrapper ->
-                !ModelTypeUtils.isDiffusionModel(modelWrapper.displayName)
-            }
-
-            val selectModelFragment = SelectModelFragment.newInstance(availableModels, modelFilter, modelId)
-            selectModelFragment.setOnModelSelectedListener { selectedModelWrapper ->
-                handleModelSelection(selectedModelWrapper)
-            }
-            selectModelFragment.show(supportFragmentManager, SelectModelFragment.TAG)
+        // GG: the sheet opens from the list already in memory, on this thread, with nothing to
+        // read or wait for. It used to be built inside a coroutine, which put a hop between the tap
+        // and the sheet and gave a frozen-looking screen for however long that hop took.
+        val availableModels = ModelListManager.getCurrentModels() ?: emptyList()
+        val modelFilter: (ModelItemWrapper) -> Boolean = { modelWrapper ->
+            !ModelTypeUtils.isDiffusionModel(modelWrapper.displayName)
         }
+        if (availableModels.isEmpty()) {
+            Toast.makeText(this, "قائمة الموديلات لسه بتتحمّل، هتظهر هنا كمان لحظة.", Toast.LENGTH_SHORT).show()
+        }
+        val selectModelFragment = SelectModelFragment.newInstance(availableModels, modelFilter, modelId)
+        selectModelFragment.setOnModelSelectedListener { selectedModelWrapper ->
+            handleModelSelection(selectedModelWrapper)
+        }
+        selectModelFragment.show(supportFragmentManager, SelectModelFragment.TAG)
         
     }
     

@@ -184,12 +184,25 @@ object GgCloud {
 
     // ---------------------------------------------------------------- request
 
-    private fun callOnce(url: String, key: String, model: String, messages: JSONArray, withTools: Boolean): JSONObject? {
+    /**
+     * One streamed request. The words are handed to onDelta as they arrive so the bubble fills up
+     * instead of showing a spinner; tool calls are collected and returned in the same message shape
+     * the non-streaming API uses, so the loop above does not care which one it got.
+     */
+    private fun callStream(
+        url: String,
+        key: String,
+        model: String,
+        messages: JSONArray,
+        withTools: Boolean,
+        onDelta: (String) -> Unit
+    ): JSONObject {
         val body = JSONObject()
             .put("model", model)
             .put("messages", messages)
             .put("temperature", 0.4)
             .put("max_tokens", 900)
+            .put("stream", true)
         if (withTools) {
             body.put("tools", tools())
             body.put("tool_choice", "auto")
@@ -200,12 +213,12 @@ object GgCloud {
         cx.readTimeout = 90000
         cx.doOutput = true
         cx.setRequestProperty("Content-Type", "application/json")
+        cx.setRequestProperty("Accept", "text/event-stream")
         cx.setRequestProperty("Authorization", "Bearer $key")
         cx.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = cx.responseCode
-        val raw = (if (code in 200..299) cx.inputStream else cx.errorStream)
-            ?.bufferedReader()?.readText().orEmpty()
         if (code !in 200..299) {
+            val raw = cx.errorStream?.bufferedReader()?.readText().orEmpty()
             val hint = when (code) {
                 401, 403 -> "المفتاح مرفوض أو مش متفعّل."
                 429 -> "وصلت لحد المزوّد المجاني دلوقتي. استنى شوية أو حوّل على المحلي."
@@ -214,7 +227,49 @@ object GgCloud {
             }
             throw IllegalStateException("$hint ${raw.take(200)}")
         }
-        return JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        val text = StringBuilder()
+        val calls = LinkedHashMap<Int, JSONObject>()
+        cx.inputStream.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                if (stopRequested) break
+                val t = line.trim()
+                if (t.isEmpty() || !t.startsWith("data:")) continue
+                val payload = t.removePrefix("data:").trim()
+                if (payload == "[DONE]") break
+                val chunk = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                val choices = chunk.optJSONArray("choices") ?: continue
+                val choice = choices.optJSONObject(0) ?: continue
+                val delta = choice.optJSONObject("delta") ?: continue
+                val piece = delta.optString("content", "")
+                if (piece.isNotEmpty()) {
+                    text.append(piece)
+                    onDelta(piece)
+                }
+                val tc = delta.optJSONArray("tool_calls")
+                if (tc != null) {
+                    for (i in 0 until tc.length()) {
+                        val part = tc.optJSONObject(i) ?: continue
+                        val idx = part.optInt("index", i)
+                        val acc = calls.getOrPut(idx) {
+                            JSONObject().put("id", "").put("type", "function")
+                                .put("function", JSONObject().put("name", "").put("arguments", ""))
+                        }
+                        if (part.has("id") && part.optString("id").isNotEmpty()) acc.put("id", part.optString("id"))
+                        val fn = part.optJSONObject("function") ?: continue
+                        val f = acc.getJSONObject("function")
+                        if (fn.has("name")) f.put("name", f.optString("name") + fn.optString("name"))
+                        if (fn.has("arguments")) f.put("arguments", f.optString("arguments") + fn.optString("arguments"))
+                    }
+                }
+            }
+        }
+        val msg = JSONObject().put("role", "assistant").put("content", text.toString())
+        if (calls.isNotEmpty()) {
+            val arr = JSONArray()
+            for ((_, v) in calls.toSortedMap()) arr.put(v)
+            msg.put("tool_calls", arr)
+        }
+        return msg
     }
 
     /**
@@ -226,6 +281,7 @@ object GgCloud {
         history: List<Turn>,
         system: String,
         onLog: (String) -> Unit,
+        onDelta: (String) -> Unit,
         onAnswer: (String) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -274,8 +330,7 @@ object GgCloud {
                 return
             }
             val msg = try {
-                callOnce(url, key, model, messages, true)
-                    ?: throw IllegalStateException("الرد جه فاضي من المزوّد.")
+                callStream(url, key, model, messages, true) { piece -> onDelta(piece) }
             } catch (e: Exception) {
                 onError(e.message ?: "الطلب فشل.")
                 return
