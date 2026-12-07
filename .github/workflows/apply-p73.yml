@@ -1,0 +1,26 @@
+name: apply-p73
+# Temporary helper: applies a patch in one commit, then removes itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch and commit
+        env:
+          PATCH_B64: "ZGlmZiAtLWdpdCBhL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL2Nsb3VkL0dnQ2xvdWQua3QgYi9hcHBzL0FuZHJvaWQvTW5uTGxtQ2hhdC9hcHAvc3JjL21haW4vamF2YS9jb20vYWxpYmFiYS9tbm5sbG0vYW5kcm9pZC9jbG91ZC9HZ0Nsb3VkLmt0CmluZGV4IDliYjQ5MzIuLjVhNThhZjQgMTAwNjQ0Ci0tLSBhL2FwcHMvQW5kcm9pZC9Nbm5MbG1DaGF0L2FwcC9zcmMvbWFpbi9qYXZhL2NvbS9hbGliYWJhL21ubmxsbS9hbmRyb2lkL2Nsb3VkL0dnQ2xvdWQua3QKKysrIGIvYXBwcy9BbmRyb2lkL01ubkxsbUNoYXQvYXBwL3NyYy9tYWluL2phdmEvY29tL2FsaWJhYmEvbW5ubGxtL2FuZHJvaWQvY2xvdWQvR2dDbG91ZC5rdApAQCAtMjc1LDYgKzI3NSw3IEBAIG9iamVjdCBHZ0Nsb3VkIHsKICAgICAgICAgICAgIH0KICAgICAgICAgICAgIHZhbCBtc2cgPSB0cnkgewogICAgICAgICAgICAgICAgIGNhbGxPbmNlKHVybCwga2V5LCBtb2RlbCwgbWVzc2FnZXMsIHRydWUpCisgICAgICAgICAgICAgICAgICAgID86IHRocm93IElsbGVnYWxTdGF0ZUV4Y2VwdGlvbigi2KfZhNix2K8g2KzZhyDZgdin2LbZiiDZhdmGINin2YTZhdiy2YjZkdivLiIpCiAgICAgICAgICAgICB9IGNhdGNoIChlOiBFeGNlcHRpb24pIHsKICAgICAgICAgICAgICAgICBvbkVycm9yKGUubWVzc2FnZSA/OiAi2KfZhNi32YTYqCDZgdi02YQuIikKICAgICAgICAgICAgICAgICByZXR1cm4K"
+        run: |
+          set -euo pipefail
+          git config user.name "naderelbasha-gg-dev"
+          git config user.email "naderelbasha-gg-dev@users.noreply.github.com"
+          echo "$PATCH_B64" | base64 -d > /tmp/p.diff
+          git apply --index /tmp/p.diff
+          rm -f .github/workflows/apply-p73.yml 2>/dev/null || true
+          git add -A .github/workflows
+          git commit -q -m "GG 59d: GgCloud nullability fix so the module compiles"
+          git push
