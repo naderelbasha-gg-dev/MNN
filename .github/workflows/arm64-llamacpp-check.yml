@@ -1,0 +1,61 @@
+name: arm64-llamacpp-check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  llamacpp:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: machine
+        run: |
+          uname -m
+          nproc
+      - name: fetch llama.cpp arm64 build
+        run: |
+          set -e
+          URL=$(curl -s 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=5' | grep -o 'https://[^"]*bin-ubuntu-arm64\.tar\.gz' | head -1)
+          echo "URL=$URL"
+          [ -n "$URL" ] || { echo "LLAMACPP>>>NO_RELEASE_URL<<<"; exit 1; }
+          mkdir -p /tmp/lc
+          curl -sSLf -o /tmp/lc/lc.tar.gz "$URL"
+          tar -xzf /tmp/lc/lc.tar.gz -C /tmp/lc
+          find /tmp/lc -type f -name 'llama-cli' | head -3
+      - name: fetch gguf
+        run: |
+          set -e
+          curl -sSLf -o /tmp/q4.gguf 'https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf'
+          ls -l /tmp/q4.gguf
+      - name: generate with llama.cpp
+        run: |
+          set +e
+          CLI=$(find /tmp/lc -type f -name 'llama-cli' | head -1)
+          echo "CLI=$CLI"
+          if [ -z "$CLI" ]; then
+            echo "LLAMACPP>>>NO_BINARY<<<" >> "$GITHUB_STEP_SUMMARY"
+            echo "LLAMACPP>>>NO_BINARY<<<"
+            exit 1
+          fi
+          D=$(dirname "$CLI")
+          cd "$D" || exit 1
+          LD_LIBRARY_PATH="$D" timeout 600 ./llama-cli -m /tmp/q4.gguf -p "اكتب جملة واحدة قصيرة عن القهوة" -n 48 -t 4 -no-cnv --no-warmup --no-display-prompt > /tmp/lc.txt 2>&1
+          RC=$?
+          echo "---- llama.cpp output (rc=$RC) ----"
+          tail -c 2500 /tmp/lc.txt
+          if grep -qP '[\x{0600}-\x{06FF}]{5,}' /tmp/lc.txt; then
+            GATE=PASS_ANSWER_TEXT
+          elif grep -qi 'error\|failed' /tmp/lc.txt; then
+            GATE=FAIL_ERROR
+          else
+            GATE=FAIL_NO_ANSWER
+          fi
+          {
+            echo "## llama.cpp Q4_K_M on arm64"
+            echo "GATE=$GATE rc=$RC"
+            echo '```'
+            tail -c 2000 /tmp/lc.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LLAMACPP>>>$GATE<<<"
+          [ "$GATE" = "PASS_ANSWER_TEXT" ] || exit 1
