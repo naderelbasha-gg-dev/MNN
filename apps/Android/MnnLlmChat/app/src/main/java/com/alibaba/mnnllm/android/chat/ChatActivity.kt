@@ -30,7 +30,6 @@ import com.alibaba.mnnllm.android.utils.FileUtils
 import com.alibaba.mnnllm.android.chat.chatlist.ChatListComponent
 import com.alibaba.mnnllm.android.chat.chatlist.ChatViewHolders
 import com.alibaba.mnnllm.android.chat.input.ChatInputComponent
-import com.alibaba.mnnllm.android.cloud.GgCloud
 import com.alibaba.mnnllm.android.chat.model.ChatDataItem
 import com.alibaba.mnnllm.android.databinding.ActivityChatBinding
 import com.alibaba.mnnllm.android.llm.AudioDataListener
@@ -99,6 +98,20 @@ class ChatActivity : AppCompatActivity() {
     // the full text, so stopping or finishing still shows the whole answer.
     private val ggRenderIntervalMs = 200L
     private var ggLastRenderAt = 0L
+
+    // GG: a turn that stops producing tokens must never lock the screen. If nothing arrives for
+    // this long the turn is stopped and the bubble says so, instead of a spinner that never ends
+    // and a send button that can only stop a generation which is not coming back.
+    private val ggStallMs = 150000L
+    private val ggWatchdog = android.os.Handler(android.os.Looper.getMainLooper())
+    private var ggLastProgressAt = 0L
+    private val ggWatchdogTask = object : Runnable {
+        override fun run() {
+            if (!isGenerating) return
+            val idle = android.os.SystemClock.uptimeMillis() - ggLastProgressAt
+            if (idle >= ggStallMs) ggForceStopStalled() else ggWatchdog.postDelayed(this, 5000L)
+        }
+    }
     private lateinit var binding: ActivityChatBinding
     private var audioPlayer: AudioChunksPlayer? = null
     private lateinit var chatPresenter: ChatPresenter
@@ -227,7 +240,6 @@ class ChatActivity : AppCompatActivity() {
             setOnStopGenerating{
                 GgSpeaker.stop()
                 GgTools.cancelAll()
-                GgCloud.requestStop()
                 chatPresenter.stopGenerate()
             }
         }
@@ -691,77 +703,32 @@ class ChatActivity : AppCompatActivity() {
     private fun showCloudSubtitle() {
         supportActionBar?.subtitle = if (cloudModeOn()) {
             "Cloud: " + com.alibaba.mnnllm.android.main.CloudProviders.byId(
-                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label +
-                " · " + GgCloud.capLine(this)
+                com.alibaba.mnnllm.android.main.CloudProviders.selected(this)).label
         } else null
     }
 
-    /**
-     * Cloud mode: the same chat, answered by the free cloud model he picked with his own key.
-     * The model can call the phone's own tools (search, images, video, generate, fetch, memory,
-     * Termux). Every call shows as a line in the bubble, a destructive command asks once first,
-     * and when there is no network the same message falls back to the local model with a note.
-     */
+    /** Cloud mode: this one message goes to the provider he picked, with his own key, through the data wall. */
     private fun sendViaCloud(userData: ChatDataItem) {
         val q = userData.text ?: return
-        if (!GgCloud.online(this)) {
-            android.widget.Toast.makeText(this, "مفيش نت، هرد بالموديل المحلي.", android.widget.Toast.LENGTH_LONG).show()
-            lifecycleScope.launch { handleSendMessage(userData) }
-            return
-        }
+        val id = com.alibaba.mnnllm.android.main.CloudProviders.selected(this)
         chatListComponent.onStartSendMessage(userData)
         val item = chatListComponent.recentItem
         item?.loading = true
         item?.forceShowLoadingWithText = false
         setIsGenerating(true)
-
-        val logs = StringBuilder()
-        fun paint(answer: String?) {
-            val body = logs.toString().trimEnd() + if (answer.isNullOrBlank()) "" else "\n\n" + answer
-            if (item != null) {
-                item.displayText = body.ifBlank { "…" }
-                item.text = body.ifBlank { "…" }
-                chatListComponent.updateAssistantResponse(item)
-            }
-        }
-
-        val history = chatListComponent.getCurrentChatHistory().mapNotNull { h ->
-            val t = h.text ?: h.displayText
-            if (t.isNullOrBlank()) null
-            else GgCloud.Turn(if (h.type == ChatViewHolders.USER) "user" else "assistant", t)
-        }
-        val system = GgAssistant.GG_PROMPT + "\n" + GgMemory.promptBlock(this) +
-            "\nفي الوضع السحابي عندك أدوات حقيقية بتتنفذ على الموبايل: search_web و search_images و " +
-            "search_videos و generate_image و fetch_link و remember و run_termux. استخدمها بدل التاجات لما ينفع. " +
-            "الأمر الخطير بيسأل نادر قبل ما يتنفذ، فمتعتمدش عليه قبل ما تشوف نتيجته."
-
         Thread {
-            GgCloud.run(
-                this@ChatActivity,
-                history,
-                system,
-                onLog = { line ->
-                    runOnUiThread {
-                        logs.append(line).append("\n")
-                        paint(null)
-                    }
-                },
-                onAnswer = { answer ->
-                    runOnUiThread {
-                        if (item != null) item.loading = false
-                        paint(answer)
-                        setIsGenerating(false)
-                        GgVoice.maybeSpeak(this@ChatActivity, answer)
-                    }
-                },
-                onError = { err ->
-                    runOnUiThread {
-                        if (item != null) item.loading = false
-                        logs.append("⚠️ ").append(err).append("\n")
-                        paint(null)
-                        setIsGenerating(false)
-                    }
-                })
+            val r = com.alibaba.mnnllm.android.main.CloudProviders.ask(
+                this, id, q, "You are a direct and concise assistant. Reply in the user's language.")
+            runOnUiThread {
+                if (item != null) {
+                    item.loading = false
+                    item.text = r
+                    item.displayText = r
+                    chatListComponent.updateAssistantResponse(item)
+                }
+                setIsGenerating(false)
+                GgVoice.maybeSpeak(this@ChatActivity, r)
+            }
         }.start()
     }
 
@@ -906,6 +873,9 @@ class ChatActivity : AppCompatActivity() {
     fun onGenerateStart(userData: ChatDataItem) {
         chatListComponent.onStartSendMessage(userData)
         setIsGenerating(true)
+        ggLastProgressAt = android.os.SystemClock.uptimeMillis()
+        ggWatchdog.removeCallbacks(ggWatchdogTask)
+        ggWatchdog.postDelayed(ggWatchdogTask, 5000L)
         val recentItem = chatListComponent.recentItem
         recentItem?.loading = true
         recentItem?.forceShowLoadingWithText = false
@@ -942,6 +912,7 @@ class ChatActivity : AppCompatActivity() {
     fun isRealTimeAudioPlayback(): Boolean = isRealTimePlayback
 
     fun onLlmGenerateProgress(progress: String?, generateResultProcessor:GenerateResultProcessor) {
+        ggLastProgressAt = android.os.SystemClock.uptimeMillis()
         val chatDataItem = chatListComponent.recentItem!!
         chatDataItem.thinkingText = generateResultProcessor.getThinkingContent()
         chatDataItem.displayText = generateResultProcessor.getNormalOutput()
@@ -1000,7 +971,32 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * GG: called by the watchdog when a turn produced nothing for [ggStallMs]. It stops the engine,
+     * clears the generating state so the send button works again, and tells the truth in the bubble.
+     */
+    private fun ggForceStopStalled() {
+        ggWatchdog.removeCallbacks(ggWatchdogTask)
+        Log.w(TAG, "GG watchdog: no tokens for " + ggStallMs + "ms, stopping the turn")
+        try {
+            chatPresenter.stopGenerate()
+        } catch (e: Exception) {
+            Log.e(TAG, "GG watchdog: stopGenerate failed", e)
+        }
+        setIsGenerating(false)
+        val item = chatListComponent.recentItem
+        if (item != null) {
+            item.loading = false
+            item.forceShowLoadingWithText = false
+            val msg = "الموديل ماردّش في الوقت ده، فوقّفت المحاولة. جرّب سؤال أقصر أو افتح الموديل تاني."
+            item.text = msg
+            item.displayText = msg
+            chatListComponent.updateAssistantResponse(item)
+        }
+    }
+
     fun onGenerateFinished(benchMarkResult: HashMap<String, Any>) {
+        ggWatchdog.removeCallbacks(ggWatchdogTask)
         setIsGenerating(false)
         val recentItem = chatListComponent.recentItem!!
         recentItem.loading = false

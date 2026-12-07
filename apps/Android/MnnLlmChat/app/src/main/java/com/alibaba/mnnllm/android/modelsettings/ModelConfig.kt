@@ -163,7 +163,9 @@ data class ModelConfig(
                 // settings screen, not a number anyone chose. Move it down to the phone-sized
                 // default once. Any other value the user picks stays exactly as it is.
                 val ggMaxTokens = originalJson.get("max_new_tokens")
-                if (ggMaxTokens != null && ggMaxTokens.isJsonPrimitive && ggMaxTokens.asInt == 2048) {
+                val ggMaxTokensNumber = if (ggMaxTokens != null && ggMaxTokens.isJsonPrimitive &&
+                    ggMaxTokens.asJsonPrimitive.isNumber) ggMaxTokens.asInt else null
+                if (ggMaxTokensNumber == 2048) {
                     originalJson.addProperty("max_new_tokens", GG_DEFAULT_MAX_NEW_TOKENS)
                 }
                 Gson().fromJson(originalJson, ModelConfig::class.java)

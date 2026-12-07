@@ -222,6 +222,14 @@ bool LlmSession::Load() {
         config["use_template"] = false;
         config["precision"] = "high";
     }
+    // GG: the model's own chat template opens an empty think block only when enable_thinking is
+    // explicitly false, so the answer starts on the first token instead of after hundreds of
+    // hidden ones. It goes into the config we hand the engine here, before load(), because
+    // set_config() after load() also re-reads the sampler, the chunking and the async flag of an
+    // engine that is already running, and that is not a safe moment to touch it.
+    if (!is_r1_) {
+        config.merge(json::parse("{\"jinja\":{\"context\":{\"enable_thinking\":false}}}"));
+    }
     current_config_ = config;
     auto config_str = config.dump();
     MNN_DEBUG("extra_config: %s", config_str.c_str());
@@ -229,15 +237,6 @@ bool LlmSession::Load() {
     llm_->set_config(config_str);
     MNN_DEBUG("dumped config: %s", llm_->dump_config().c_str());
     model_loaded_ = llm_->load();
-    if (model_loaded_) {
-        // GG: the Qwen3 chat template only closes its think block when enable_thinking is
-        // explicitly false. Left undefined the model opens one and spends its first hundreds of
-        // tokens thinking where the chat cannot show them, so the bubble looks stuck behind a
-        // spinner while tokens are actually being produced. Applied after load() so the model's
-        // own chat template is already in the tokenizer and only the template context changes.
-        llm_->set_config("{\"jinja\":{\"context\":{\"enable_thinking\":false}}}");
-        MNN_DEBUG("GG thinking disabled for this model");
-    }
     if (!model_loaded_) {
         last_load_error_ = "Module load failed for config: " + model_path_ +
             ". Common causes: model file (.mnn) missing or corrupted, wrong backend (e.g. NPU on CPU-only device), insufficient memory.";
