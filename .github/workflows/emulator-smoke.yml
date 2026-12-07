@@ -38,11 +38,13 @@ jobs:
           make install -j"$(nproc)"
           ls -l lib | head -20
       - name: Point the app at x86_64 for this emulator build
-        working-directory: apps/Android/MnnLlmChat
         run: |
           set -eux
-          sed -i 's/abiFilters "arm64-v8a"/abiFilters "x86_64"/' app/build.gradle
-          grep -n abiFilters app/build.gradle
+          cd apps
+          grep -rl 'arm64-v8a' --include=build.gradle . > /tmp/patched.txt
+          cat /tmp/patched.txt
+          xargs -a /tmp/patched.txt sed -i 's/arm64-v8a/x86_64/g'
+          grep -rn abiFilters --include=build.gradle .
       - name: Build the test APK (x86_64)
         working-directory: apps/Android/MnnLlmChat
         run: |
