@@ -536,6 +536,42 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
     private fun ggPrefs() = getSharedPreferences("gg_prefs", MODE_PRIVATE)
 
     private fun ggFirstModel(): Pair<String, String?>? {
+        // GG: the model this app opens is the one he used last, and if that one does not fit any
+        // more, the biggest one that does fit. It used to be whatever came first in the list,
+        // which on this phone meant a model that opened and then died.
+        try {
+            val list = com.alibaba.mnnllm.android.modelist.ModelListManager.getCurrentModels()
+            if (list != null && list.isNotEmpty()) {
+                val here = list.filter { !it.modelItem.localPath.isNullOrEmpty() }
+                val sizeOf = { w: com.alibaba.mnnllm.android.modelist.ModelItemWrapper ->
+                    if (w.downloadSize > 0L) w.downloadSize
+                    else com.alibaba.mnnllm.android.main.GgFit.dirBytes(w.modelItem.localPath)
+                }
+                val fits = { w: com.alibaba.mnnllm.android.modelist.ModelItemWrapper ->
+                    val b = sizeOf(w)
+                    b <= 0L || com.alibaba.mnnllm.android.main.GgFit.verdict(this, b) !=
+                        com.alibaba.mnnllm.android.main.GgFit.Verdict.TOO_BIG
+                }
+                if (here.isNotEmpty()) {
+                    val lastId = com.alibaba.mnnllm.android.main.GgPick.lastModelId(this)
+                    val last = here.firstOrNull { it.modelItem.modelId == lastId }
+                    if (last != null && fits(last)) {
+                        val id = last.modelItem.modelId ?: return null
+                        return id to last.modelItem.localPath
+                    }
+                    val fitting = here.filter { fits(it) }
+                    val pool = if (fitting.isNotEmpty()) fitting else here
+                    val chosen = pool.filterNot { it.modelItem.isBuiltin }.maxByOrNull { sizeOf(it) }
+                        ?: pool.maxByOrNull { sizeOf(it) }
+                    if (chosen != null) {
+                        val id = chosen.modelItem.modelId ?: return null
+                        return id to chosen.modelItem.localPath
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            android.util.Log.w("GG", "ggFirstModel: fit pick failed", t)
+        }
         val map = com.alibaba.mnnllm.android.modelist.ModelListManager.getModelIdModelMap()
         val local = map.values.filter { !it.localPath.isNullOrEmpty() }
         val pick = local.firstOrNull { !it.isBuiltin } ?: local.firstOrNull() ?: return null
@@ -578,7 +614,8 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
                 .setTitle("مفيش موديل على الموبايل")
                 .setMessage(
                     "جي جي بيشتغل بموديل MNN محلي، ومفيش ولا موديل متحمّل، فمفيش حاجة ترد عليك.\n\n" +
-                    "افتح «موديلات» ونزّل واحد (0.5B أو 1B بيفتحوا على طول)، أو ضيف موديل من ملف عندك. " +
+                    com.alibaba.mnnllm.android.main.GgFit.phoneLine(this) + "\n\n" +
+                    "افتح «موديلات» ونزّل واحد (1.7B بيفتح على طول)، أو ضيف موديل من ملف عندك. " +
                     "ولو عندك سيرفر خاص بك، اربطه من «إعدادات جي جي ← سيرفري».")
                 .setPositiveButton("افتح الموديلات") { d, _ ->
                     d.dismiss()
