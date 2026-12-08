@@ -20,6 +20,7 @@ class ModelSelectionViewHolder(
     private val modelNameTextView: TextView = itemView.findViewById(R.id.tv_model_name)
     private val tagsLayout: TagsLayout = itemView.findViewById(R.id.tags_layout)
     private val checkImageView: ImageView = itemView.findViewById(R.id.iv_check)
+    private val fitTextView: TextView = itemView.findViewById(R.id.tv_model_fit)
 
     private var currentModelWrapper: ModelItemWrapper? = null
 
@@ -43,6 +44,21 @@ class ModelSelectionViewHolder(
         val tags = getDisplayTags(modelItem)
         tagsLayout.setTags(tags)
         
+        // GG: say what this model costs and whether this phone can open it, before he taps it.
+        val ggBytes = if (modelWrapper.downloadSize > 0L) modelWrapper.downloadSize
+                      else com.alibaba.mnnllm.android.main.GgFit.dirBytes(modelItem.localPath)
+        if (ggBytes > 0L) {
+            fitTextView.visibility = View.VISIBLE
+            fitTextView.text = com.alibaba.mnnllm.android.main.GgFit.line(itemView.context, ggBytes)
+            val ggVerdict = com.alibaba.mnnllm.android.main.GgFit.verdict(itemView.context, ggBytes)
+            fitTextView.setTextColor(
+                if (ggVerdict == com.alibaba.mnnllm.android.main.GgFit.Verdict.TOO_BIG)
+                    0xFFD4AF37.toInt() else 0xFF9E9E9E.toInt()
+            )
+        } else {
+            fitTextView.visibility = View.GONE
+        }
+
         // Set selection state
         checkImageView.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
     }
