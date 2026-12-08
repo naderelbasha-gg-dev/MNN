@@ -62,11 +62,65 @@ class LlmSession (
     override fun setHistory(history: List<ChatDataItem>?) {
     }
 
+    // GG: when a model will not open, say why in Arabic and in numbers he can act on, instead of
+    // leaving a spinner or an English line that names nothing.
+    private fun ggModelBytes(): Long {
+        return try {
+            var total = 0L
+            ggConfigDir()?.listFiles()?.forEach { if (it.isFile) total += it.length() }
+            total
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
+    private fun ggConfigDir(): File? {
+        return try {
+            val f = File(configPath)
+            if (f.isDirectory) f else f.parentFile
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun ggFreeMb(): Long {
+        return try {
+            val am = ApplicationProvider.get().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.availMem / (1024L * 1024L)
+        } catch (e: Exception) {
+            -1L
+        }
+    }
+
+    private fun ggGb(bytes: Long): String {
+        return String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+
+    private fun ggSizeLine(): String {
+        val mb = ggFreeMb()
+        val free = if (mb > 0) "الفاضي في الموبايل دلوقتي " + mb + " ميجا" else "الفاضي في الموبايل مش معروف"
+        return "حجم الموديل " + ggGb(ggModelBytes()) + " جيجا، و" + free + "."
+    }
+
     override fun load() {
         Log.d(TAG, "MNN_DEBUG load begin modelId: $modelId backend: $backendType")
         modelLoading = true
         com.alibaba.mnnllm.android.chat.GgLoad.begin()
         isQnn = ModelTypeUtils.isQnnModel(modelId)
+
+        // GG: some screens hand in the model folder rather than its config.json. Opening the
+        // folder as a file failed and the whole load died with a bare "Model load failed" line.
+        // Resolve to the file once, here, and say plainly what is missing when it is not there.
+        val ggConfigFile = File(configPath).let { if (it.isDirectory) File(it, "config.json") else it }
+        val ggConfigPath = ggConfigFile.absolutePath
+        if (!ggConfigFile.exists() || ggConfigFile.length() == 0L) {
+            modelLoading = false
+            com.alibaba.mnnllm.android.chat.GgLoad.say("ملف الموديل مش موجود")
+            throw IllegalStateException(
+                "ملف إعداد الموديل مش موجود في " + ggConfigPath + ". نزّل الموديل تاني من قائمة الموديلات.")
+        }
 
         checkAndMergeSplitFiles()
         var historyStringList: List<String>? = null
@@ -79,11 +133,12 @@ class LlmSession (
                     .map { obj: String? -> obj!! }
                     .collect(Collectors.toList())
         }
-        val config = if (useCustomConfig) {
-            ModelConfig.loadMergedConfig(configPath, getExtraConfigFile(modelId))!!
+        val config = (if (useCustomConfig) {
+            ModelConfig.loadMergedConfig(ggConfigPath, getExtraConfigFile(modelId))
         } else {
-            ModelConfig.loadDefaultConfig(configPath)!!
-        }
+            ModelConfig.loadDefaultConfig(ggConfigPath)
+        }) ?: throw IllegalStateException(
+            "ملف إعداد الموديل مش مقروء (" + ggConfigPath + "). الملف ممكن يكون ناقص أو تالف، نزّله تاني.")
         var rootCacheDir: String? = ""
         if (config.useMmap == true) {
             rootCacheDir = MmapUtils.getMmapDir(modelId)
@@ -94,11 +149,7 @@ class LlmSession (
             put("mmap_dir", rootCacheDir ?: "")
             put("keep_history", keepHistory)
         }
-        val llmConfig = if (useCustomConfig) {
-            ModelConfig.loadMergedConfig(configPath, getExtraConfigFile(modelId))!!
-        } else {
-            ModelConfig.loadDefaultConfig(configPath)!!
-        }
+        val llmConfig = config
         // Override backend type from constructor only if not null
         if (backendType != null) {
             llmConfig.backendType = backendType
@@ -110,6 +161,12 @@ class LlmSession (
         // himself, run on the phone's fast cores instead of whatever the model bundle shipped with.
         if (!ModelConfig.hasCustomKey(modelId, "thread_num")) {
             llmConfig.threadNum = GgCpu.bigCores()
+        }
+        // GG: a bundle that asks for a very long reply holds the CPU for many minutes here and
+        // reads as a freeze. Cap it unless he picked the number himself in settings.
+        if (!ModelConfig.hasCustomKey(modelId, "max_new_tokens") &&
+            (llmConfig.maxNewTokens ?: 0) > ModelConfig.GG_DEFAULT_MAX_NEW_TOKENS) {
+            llmConfig.maxNewTokens = ModelConfig.GG_DEFAULT_MAX_NEW_TOKENS
         }
         // GG: give the assistant its persona when the prompt is still an app default.
         GgAssistant.applyIfDefault(llmConfig)
@@ -129,21 +186,34 @@ class LlmSession (
         llmConfig.promptCache = true
         Log.d(TAG, "MNN_DEBUG load initNative")
         com.alibaba.mnnllm.android.chat.GgLoad.say("بفتح الموديل")
-        nativePtr = initNative(
-                configPath,
+        try {
+            nativePtr = initNative(
+                ggConfigPath,
                 historyStringList,
-        if (llmConfig != null) {
-            Gson().toJson(llmConfig)
-        } else {
-            "{}"
-        },
-        Gson().toJson(configMap)
-        )
+                Gson().toJson(llmConfig),
+                Gson().toJson(configMap)
+            )
+        } catch (e: OutOfMemoryError) {
+            // GG: the phone ran out of room while opening the model. Say it in numbers.
+            modelLoading = false
+            com.alibaba.mnnllm.android.chat.GgLoad.say("الرام مش كافي")
+            throw IllegalStateException(
+                "الموبايل مالقاش رام كافي لفتح الموديل. " + ggSizeLine() +
+                " اقفل التطبيقات التانية، أو نزّل موديل أصغر (0.5B أو 1B).")
+        } catch (e: Throwable) {
+            modelLoading = false
+            com.alibaba.mnnllm.android.chat.GgLoad.say("فتح الموديل وقع")
+            throw IllegalStateException(
+                "فتح الموديل وقع: " + (e.message ?: e.javaClass.simpleName) + ". " + ggSizeLine() +
+                " جرّب تاني، ولو كرر نزّل الموديل من جديد.")
+        }
         Log.d(TAG, "MNN_DEBUG load initNative end")
         modelLoading = false
         if (nativePtr == 0L) {
             Log.e(TAG, "Model load failed - native initialization returned null pointer")
-            throw IllegalStateException("Model load failed - the model module could not be loaded")
+            throw IllegalStateException(
+                "المحرّك ماقدرش يفتح الموديل (رجّع فاضي). " + ggSizeLine() +
+                " الملف ممكن يكون ناقص: نزّله تاني، أو نزّل موديل أصغر.")
         }
         com.alibaba.mnnllm.android.chat.GgLoad.done()
         if (releaseRequested) {
