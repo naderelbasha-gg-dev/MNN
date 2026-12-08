@@ -24,6 +24,15 @@ class SelectModelFragment : BaseBottomSheetDialogFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         binding = FragmentChooseModelBinding.inflate(inflater)
         setupModelList()
+        // GG: the phone's own RAM and free storage, read when the sheet opens, and one way to
+        // the models worth downloading when nothing on the phone fits.
+        try {
+            binding.ggPhoneLine.text = com.alibaba.mnnllm.android.main.GgFit.phoneLine(requireContext())
+            binding.ggMoreModels.setOnClickListener {
+                activity?.let { com.alibaba.mnnllm.android.main.GgPick.showDialog(it) }
+            }
+        } catch (t: Throwable) {
+        }
         return binding.root
     }
 
