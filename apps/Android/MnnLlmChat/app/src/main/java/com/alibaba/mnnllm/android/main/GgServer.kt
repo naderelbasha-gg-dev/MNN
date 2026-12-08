@@ -48,10 +48,16 @@ object GgServer {
 
     private val history = ArrayList<Pair<String, String>>()
 
+    /** Numbers from the last ask(): how long the server took and how many tokens it reported. Read after ask() returns. */
+    @Volatile var lastMs: Long = 0L
+    @Volatile var lastTokens: Int = 0
+
     /** Blocking. Call from a thread. Returns the answer or a plain error line. */
     @Synchronized
     fun ask(c: Context, question: String, system: String, keepHistory: Boolean = true): String {
         if (!linked(c)) return "Own server is not set. Open GG own server on the home screen."
+        lastMs = 0L; lastTokens = 0
+        val t0 = System.currentTimeMillis()
         return try {
             val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
             if (keepHistory) for ((u, a) in history.takeLast(6)) {
@@ -64,6 +70,10 @@ object GgServer {
             if (code !in 200..299) return "Your server answered HTTP $code. " + raw.take(300)
             val ans = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             if (keepHistory) { history.add(question to ans); while (history.size > 12) history.removeAt(0) }
+            lastMs = System.currentTimeMillis() - t0
+            lastTokens = runCatching {
+                JSONObject(raw).optJSONObject("usage")?.optInt("completion_tokens", 0) ?: 0
+            }.getOrDefault(0)
             ans
         } catch (e: Exception) {
             "Could not reach your server: ${e.javaClass.simpleName} ${e.message ?: ""}. Check the address, that the server is running, and that the phone is on the same network."
