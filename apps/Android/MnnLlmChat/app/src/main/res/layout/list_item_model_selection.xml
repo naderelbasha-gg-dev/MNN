@@ -3,10 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
+    android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingEnd="16dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
     android:gravity="center_vertical"
     android:background="?android:attr/selectableItemBackground">
 
@@ -47,6 +49,18 @@
             android:layout_height="wrap_content"
             android:minHeight="24dp"
             android:layout_marginTop="2dp" />
+
+        <!-- GG: size on disk, the RAM this phone needs to open it, and whether it fits here. -->
+        <TextView
+            android:id="@+id/tv_model_fit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="?colorOnSurfaceVariant"
+            android:textSize="11sp"
+            android:maxLines="2"
+            android:visibility="gone"
+            tools:text="2.4 جيجا · محتاج ~5.4 جيجا رام · مش هيفتح على الموبايل ده" />
 
     </LinearLayout>
 
