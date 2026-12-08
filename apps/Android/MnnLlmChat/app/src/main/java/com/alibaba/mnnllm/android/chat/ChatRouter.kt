@@ -297,7 +297,14 @@ object ChatRouter {
         if (isStopDownloadOnChatEnabled(context)) {
             downloadManager.pauseAllDownloads()
         }
-        val configFilePath: String? = destModelDir ?: ModelUtils.getConfigPathForModel(modelId)
+        // GG: the model screens hand in the model folder, not the config file inside it. The
+        // engine then tried to read the folder as a file, the config came back empty, and the
+        // chat closed with an English "Model load failed" line. Point at config.json instead.
+        val ggConfigRaw: String? = destModelDir ?: ModelUtils.getConfigPathForModel(modelId)
+        val configFilePath: String? = ggConfigRaw?.let { raw ->
+            val ggFile = File(raw)
+            if (ggFile.isDirectory) File(ggFile, "config.json").absolutePath else raw
+        }
         val configFileExists = configFilePath?.let { File(it).exists() } ?: false
         if (!configFileExists) {
             Toast.makeText(
