@@ -558,9 +558,36 @@ class MainActivity : AppCompatActivity(), MainFragmentManager.FragmentLifecycleL
                 if (isFinishing || isDestroyed) return
                 if (ggOpenChat()) return
                 ggOpenTries++
-                if (ggOpenTries < 4) ggHandler.postDelayed(this, 800)
+                if (ggOpenTries < 4) {
+                    ggHandler.postDelayed(this, 800)
+                } else {
+                    ggNoModelHint()
+                }
             }
         }, 800)
+    }
+
+    // GG: a fresh install has no model at all, and the chat simply did not open, which looks
+    // broken. One Arabic line that says what is missing and takes him to the models.
+    private var ggNoModelShown = false
+    private fun ggNoModelHint() {
+        if (ggNoModelShown || isFinishing || isDestroyed) return
+        ggNoModelShown = true
+        try {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("مفيش موديل على الموبايل")
+                .setMessage(
+                    "جي جي بيشتغل بموديل MNN محلي، ومفيش ولا موديل متحمّل، فمفيش حاجة ترد عليك.\n\n" +
+                    "افتح «موديلات» ونزّل واحد (0.5B أو 1B بيفتحوا على طول)، أو ضيف موديل من ملف عندك. " +
+                    "ولو عندك سيرفر خاص بك، اربطه من «إعدادات جي جي ← سيرفري».")
+                .setPositiveButton("افتح الموديلات") { d, _ ->
+                    d.dismiss()
+                    bottomNav.post { bottomNav.select(BottomTabBar.Tab.MODEL_MARKET) }
+                }
+                .setNegativeButton("بعدين") { d, _ -> d.dismiss() }
+                .show()
+        } catch (e: Exception) {
+        }
     }
 
     private fun handleIntentExtras(intent: Intent?) {
