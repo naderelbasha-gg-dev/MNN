@@ -122,6 +122,15 @@ class LlmSession (
                 "ملف إعداد الموديل مش موجود في " + ggConfigPath + ". نزّل الموديل تاني من قائمة الموديلات.")
         }
 
+        // GG: check the rest of the bundle and fill in a setting some bundles leave out, before
+        // the engine is asked to open it. A missing or short file is said in Arabic here.
+        val ggRepairProblem = com.alibaba.mnnllm.android.main.GgRepair.prepare(ggConfigFile.parentFile)
+        if (ggRepairProblem != null) {
+            modelLoading = false
+            com.alibaba.mnnllm.android.chat.GgLoad.say("الموديل مش جاهز")
+            throw IllegalStateException(ggRepairProblem)
+        }
+
         checkAndMergeSplitFiles()
         var historyStringList: List<String>? = null
         val currentHistory = this.savedHistory
