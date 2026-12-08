@@ -56,7 +56,6 @@ class GgServerActivity : AppCompatActivity() {
         keyBox.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         btn("Save", true) { save(null); status.text = "Saved." }
         btn("Test the server", false) { test() }
-        btn("دليل تشغيل السيرفر (خطوة بخطوة)", false) { startActivity(android.content.Intent(this, GgServerGuideActivity::class.java)) }
         btn("Remove saved key", false) { GgServer.clearKey(this); status.text = "Key removed." }
         tv("Which messages go to the server", 14f, gold, true)
         btn("Phone brain only (default)", false) { save("off"); status.text = "Route: phone brain only." }
@@ -79,7 +78,10 @@ class GgServerActivity : AppCompatActivity() {
         status.text = "Testing (up to a few minutes if the model must load)..."
         Thread {
             val r = GgServer.ask(this, "Reply with the single word: ok", "Be brief.", keepHistory = false)
-            runOnUiThread { status.text = "Server answered:\n" + r.take(500) }
+            val ms = GgServer.lastMs
+            val tk = GgServer.lastTokens
+            val speed = if (tk > 0 && ms > 0) "، سرعة %.1f توكن/ث".format(tk * 1000.0 / ms) else ""
+            runOnUiThread { status.text = "رد في %.1f ثانية%s:\n".format(ms / 1000.0, speed) + r.take(500) }
         }.start()
     }
 }
