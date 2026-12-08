@@ -92,6 +92,7 @@ class GgMoreActivity : AppCompatActivity() {
         btn("GG command log") { startActivity(Intent(this, GgRunLogActivity::class.java)) }
         btn("GG setup") { startActivity(Intent(this, GgSetupActivity::class.java)) }
         btn("GG own server") { startActivity(Intent(this, GgServerActivity::class.java)) }
+        btn("دليل سيرفري (خطوة بخطوة)") { startActivity(Intent(this, GgServerGuideActivity::class.java)) }
         btn("Tools catalogue") { startActivity(Intent(this, GgToolsCatalogActivity::class.java)) }
         btn("GG team (manager)") { startActivity(Intent(this, GgTeamActivity::class.java)) }
         btn("GG code editor") { startActivity(Intent(this, GgEditorActivity::class.java)) }
