@@ -550,6 +550,11 @@ class ChatActivity : AppCompatActivity() {
         val retry = findViewById<android.widget.Button>(R.id.gg_load_retry)
         retry.visibility = View.GONE
         retry.setOnClickListener { recreate() }
+        val guide = findViewById<android.widget.Button>(R.id.gg_load_guide)
+        guide?.visibility = View.GONE
+        guide?.setOnClickListener {
+            startActivity(android.content.Intent(this, com.alibaba.mnnllm.android.main.GgServerGuideActivity::class.java))
+        }
         val r = object : Runnable {
             override fun run() {
                 val secs = if (GgLoad.startedAt > 0L)
@@ -573,6 +578,7 @@ class ChatActivity : AppCompatActivity() {
                 if (secs >= 300 && !ggLoadGaveUp) {
                     ggLoadGaveUp = true
                     retry.visibility = View.VISIBLE
+                    guide?.visibility = View.VISIBLE
                     android.util.Log.w("GG", "model open passed 300s, stage=" + GgLoad.stage)
                     com.alibaba.mnnllm.android.chat.GgCmdRunner.log(
                         this@ChatActivity, "load", "فتح الموديل عدّى 300 ثانية", "warn")
@@ -594,8 +600,33 @@ class ChatActivity : AppCompatActivity() {
      */
     fun onModelLoadFailed(errorMessage: String) {
         Log.e(TAG, "Model load failed: $errorMessage")
-        Toast.makeText(this, getString(R.string.model_load_failed, errorMessage), Toast.LENGTH_LONG).show()
-        finish()
+        // GG: a failed open used to be one English toast and the screen closing under him, which
+        // looks like the app is broken. Now the screen stays and says what happened and what to do.
+        com.alibaba.mnnllm.android.chat.GgCmdRunner.log(this, "load", "فتح الموديل فشل: " + errorMessage, "error")
+        try {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("الموديل مافتحش")
+                .setMessage(
+                    errorMessage + "\n\n" +
+                    "اللي تعمله: جرّب تاني. لو كرر، افتح قائمة الموديلات ونزّل موديل أصغر (0.5B أو 1B بيفتحوا على طول)، " +
+                    "أو اقفل التطبيقات اللي في الخلفية وارجع. ولو عندك سيرفر خاص بك، تقدر ترد منه من «إعدادات جي جي ← سيرفري».")
+                .setPositiveButton("جرّب تاني") { d, _ -> d.dismiss(); recreate() }
+                .setNeutralButton("قائمة الموديلات") { d, _ ->
+                    d.dismiss()
+                    startActivity(
+                        android.content.Intent(this, com.alibaba.mnnllm.android.main.MainActivity::class.java)
+                            .putExtra(
+                                com.alibaba.mnnllm.android.main.MainActivity.EXTRA_SELECT_TAB,
+                                com.alibaba.mnnllm.android.main.MainActivity.TAB_MODEL_MARKET))
+                    finish()
+                }
+                .setNegativeButton("خروج") { d, _ -> d.dismiss(); finish() }
+                .setCancelable(false)
+                .show()
+        } catch (e: Exception) {
+            Toast.makeText(this, errorMessage, Toast.LENGTH_LONG).show()
+            finish()
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -1155,6 +1186,14 @@ class ChatActivity : AppCompatActivity() {
             if (!response.isNullOrEmpty() && recentItem.text.isNullOrEmpty()) {
                 recentItem.text = response
                 recentItem.displayText = response
+            } else if (response.isNullOrEmpty() && recentItem.text.isNullOrEmpty()) {
+                // GG: no words and no error is the worst case, because the bubble just sits there.
+                // Say it in Arabic and give him the next step.
+                val ggNoReply = "مفيش رد من الموديل. لو انت اللي وقّفت الرد، ده طبيعي. " +
+                    "لو لأ: ابعت تاني، أو اقصر الرسالة، أو ابدأ محادثة جديدة."
+                recentItem.text = ggNoReply
+                recentItem.displayText = ggNoReply
+                com.alibaba.mnnllm.android.chat.GgCmdRunner.log(this, "gen", "رد فاضي من الموديل", "warn")
             }
         }
         
