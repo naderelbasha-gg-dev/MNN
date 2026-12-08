@@ -1396,19 +1396,63 @@ class ChatActivity : AppCompatActivity() {
             return
         }
         val currentChatHistory = chatListComponent.getCurrentChatHistory()
-        
-        // Update model info without recreating components
-        updateModelInfo(selectedModelId!!, selectedModelName)
-        
+
+        // GG: the size of the model on disk decides whether this phone can open it. Say that before
+        // the switch instead of letting the load fail with an English line and a closing screen.
+        val ggBytes = if (selectedModelWrapper.downloadSize > 0L) {
+            selectedModelWrapper.downloadSize
+        } else {
+            com.alibaba.mnnllm.android.main.GgFit.dirBytes(selectedModelItem.localPath)
+        }
+        if (ggBytes > 0L &&
+            com.alibaba.mnnllm.android.main.GgFit.verdict(this, ggBytes) ==
+            com.alibaba.mnnllm.android.main.GgFit.Verdict.TOO_BIG) {
+            com.alibaba.mnnllm.android.chat.GgCmdRunner.log(
+                this, "model", "موديل كبير على الموبايل: " + selectedModelName, "warn")
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("الموديل ده كبير على الموبايل")
+                .setMessage(com.alibaba.mnnllm.android.main.GgFit.refusal(selectedModelName, this, ggBytes))
+                .setPositiveButton("اختار موديل أصغر") { d, _ -> d.dismiss(); showModelSelectionDialog() }
+                .setNeutralButton("موديلات تانية تنزّلها") { d, _ ->
+                    d.dismiss()
+                    com.alibaba.mnnllm.android.main.GgPick.showDialog(this)
+                }
+                .setNegativeButton("بعدين") { d, _ -> d.dismiss() }
+                .show()
+            return
+        }
+
         chatPresenter.switchModel(
             selectedModelItem,
             currentChatHistory,
             onSwitchComplete = { newSession ->
-                Toast.makeText(this, "Model switched to $selectedModelName", Toast.LENGTH_SHORT).show()
+                // GG: only now is the new model the model of this chat. The title used to change
+                // before the switch, so a failed switch left the old model answering under the
+                // new model's name.
+                updateModelInfo(selectedModelId!!, selectedModelName)
+                com.alibaba.mnnllm.android.main.GgPick.rememberModel(this, selectedModelId, selectedModelName)
+                Toast.makeText(this, "الموديل بقى $selectedModelName", Toast.LENGTH_SHORT).show()
             },
             onSwitchError = { error ->
                 Log.e(TAG, "Error switching model", error)
-                Toast.makeText(this, "Failed to switch model: ${error.message}", Toast.LENGTH_LONG).show()
+                com.alibaba.mnnllm.android.chat.GgCmdRunner.log(
+                    this, "model", "تبديل الموديل فشل: " + selectedModelName + " — " + (error.message ?: ""), "error")
+                val body = StringBuilder()
+                body.append("«").append(selectedModelName).append("» مافتحش، فالمحادثة رجعت للموديل القديم.")
+                if (ggBytes > 0L) body.append("\n").append(com.alibaba.mnnllm.android.main.GgFit.detail(this, ggBytes))
+                val reason = error.message
+                if (!reason.isNullOrEmpty()) body.append("\nالسبب من المحرّك: ").append(reason)
+                body.append("\n\nاللي تعمله: ارجع للمحادثة وجرّب تاني، أو نزّل موديل أصغر أو موديل مش بيرفض.")
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("التبديل ماحصلش")
+                    .setMessage(body.toString())
+                    .setPositiveButton("ارجع للمحادثة") { d, _ -> d.dismiss(); recreate() }
+                    .setNeutralButton("موديلات تانية") { d, _ ->
+                        d.dismiss()
+                        com.alibaba.mnnllm.android.main.GgPick.showDialog(this)
+                    }
+                    .setNegativeButton("قفل") { d, _ -> d.dismiss() }
+                    .show()
             }, onSessionCreated = { newSession ->
                 chatSession = newSession
                 sessionId = newSession.sessionId
