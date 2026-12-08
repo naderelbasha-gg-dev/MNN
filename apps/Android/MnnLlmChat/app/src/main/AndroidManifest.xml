@@ -148,6 +148,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgServerGuideActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.GgToolsCatalogActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
