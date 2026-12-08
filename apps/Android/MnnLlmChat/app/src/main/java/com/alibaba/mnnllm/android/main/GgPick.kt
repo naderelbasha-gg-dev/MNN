@@ -23,6 +23,7 @@ object GgPick {
         val name: String,
         val repo: String,
         val bytes: Long,
+        val weightBytes: Long,
         val note: String
     )
 
@@ -30,30 +31,46 @@ object GgPick {
         Entry(
             "Qwen3-1.7B-MNN",
             "taobao-mnn/Qwen3-1.7B-MNN",
-            1235523319L,
+            1131474739L,
+            1124274658L,,
             "Qwen العادي"
         ),
         Entry(
             "Qwen3-4B-MNN",
             "taobao-mnn/Qwen3-4B-MNN",
-            2713766604L,
+            2465799065L,
+            2458506930L,,
             "Qwen العادي"
         ),
         Entry(
             "Qwen3-1.7B-abliterated-MNN",
             "aibroapp/Josiefied-Qwen3-1.7B-abliterated-v1-MNN-plus",
-            1236491273L,
+            1236028163L,
+            1231860194L,,
             "مش بيرفض"
         ),
         Entry(
             "Qwen3-4B-abliterated-MNN",
             "darkmaniac7/Qwen3-4B-abliterated-MNN",
-            2520637577L,
+            2519983825L,
+            2515494338L,,
             "مش بيرفض"
         )
     )
 
     fun modelId(e: Entry): String = "HuggingFace/" + e.repo
+
+    /**
+     * GG: the exact size of the weight file we expect for a model folder, or 0 when we do not
+     * know it. The folder name is the last part of the repo, so it is enough to find the entry.
+     */
+    fun expectedWeight(dirName: String?): Long {
+        if (dirName.isNullOrEmpty()) return 0L
+        for (e in entries) {
+            if (dirName == e.repo || dirName.endsWith(e.repo) || e.repo.endsWith(dirName)) return e.weightBytes
+        }
+        return 0L
+    }
 
     /** GG: remember the model he actually picked, so the next launch opens the same one. */
     fun rememberModel(c: Context, modelId: String?, modelName: String?) {
@@ -94,7 +111,7 @@ object GgPick {
     fun label(c: Context, e: Entry): String {
         val sb = StringBuilder()
         sb.append(e.name).append(" — ").append(e.note).append("\n")
-        sb.append(GgFit.line(c, e.bytes)).append(" · ").append(GgFit.speedWord(e.bytes))
+        sb.append(GgFit.line(c, e.weightBytes)).append(" · ").append(GgFit.speedWord(e.weightBytes))
         if (isHere(c, e)) sb.append("\nمتاح على الموبايل")
         return sb.toString()
     }
