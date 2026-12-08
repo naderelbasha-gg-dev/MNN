@@ -56,6 +56,7 @@ class GgServerActivity : AppCompatActivity() {
         keyBox.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         btn("Save", true) { save(null); status.text = "Saved." }
         btn("Test the server", false) { test() }
+        btn("دليل تشغيل السيرفر (خطوة بخطوة)", false) { startActivity(android.content.Intent(this, GgServerGuideActivity::class.java)) }
         btn("Remove saved key", false) { GgServer.clearKey(this); status.text = "Key removed." }
         tv("Which messages go to the server", 14f, gold, true)
         btn("Phone brain only (default)", false) { save("off"); status.text = "Route: phone brain only." }
