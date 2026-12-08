@@ -32,28 +32,28 @@ object GgPick {
             "Qwen3-1.7B-MNN",
             "taobao-mnn/Qwen3-1.7B-MNN",
             1131474739L,
-            1124274658L,,
+            1124274658L,
             "Qwen العادي"
         ),
         Entry(
             "Qwen3-4B-MNN",
             "taobao-mnn/Qwen3-4B-MNN",
             2465799065L,
-            2458506930L,,
+            2458506930L,
             "Qwen العادي"
         ),
         Entry(
             "Qwen3-1.7B-abliterated-MNN",
             "aibroapp/Josiefied-Qwen3-1.7B-abliterated-v1-MNN-plus",
             1236028163L,
-            1231860194L,,
+            1231860194L,
             "مش بيرفض"
         ),
         Entry(
             "Qwen3-4B-abliterated-MNN",
             "darkmaniac7/Qwen3-4B-abliterated-MNN",
             2519983825L,
-            2515494338L,,
+            2515494338L,
             "مش بيرفض"
         )
     )
