@@ -22,6 +22,26 @@
         android:textSize="18sp"
         android:textStyle="bold" />
 
+    <!-- GG: what this phone has, so the fit line under every model means something. -->
+    <TextView
+        android:id="@+id/gg_phone_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="12sp" />
+
+    <Button
+        android:id="@+id/gg_more_models"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="8dp"
+        android:text="موديلات تانية تنزّلها" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view_options"
         android:layout_width="match_parent"
