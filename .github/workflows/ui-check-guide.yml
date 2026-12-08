@@ -1,0 +1,56 @@
+name: ui-check-guide
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: download build 67 apk
+        run: |
+          set -e
+          curl -sSLf -o /tmp/app.apk 'https://github.com/naderelbasha-gg-dev/MNN/releases/download/gold-termux-debug-67/app-gold-termux-debug.apk'
+          ls -l /tmp/app.apk
+      - name: boot emulator and open the guide screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 3072
+          script: |
+            set +e
+            adb install -r /tmp/app.apk 2>&1 | tail -2
+            adb shell am start -n com.alibaba.mnnllm.android/.main.GgServerGuideActivity 2>&1 | tail -2
+            sleep 6
+            adb shell dumpsys activity top > /tmp/top.txt 2>&1
+            adb exec-out screencap -p > /tmp/guide.png 2>/dev/null
+            echo "---- activity in focus ----"
+            grep -m2 'ACTIVITY' /tmp/top.txt
+            TITLE=$(grep -c 'سيرفر جي جي بتاعك' /tmp/top.txt)
+            COPY=$(grep -c 'انسخ الأوامر' /tmp/top.txt)
+            STEPS=$(grep -c 'Tailscale' /tmp/top.txt)
+            echo "TITLE_HITS=$TITLE COPY_HITS=$COPY TAILSCALE_HITS=$STEPS"
+            if [ "$TITLE" -ge 1 ] && [ "$COPY" -ge 1 ]; then GATE=PASS_SCREEN_RENDERED; else GATE=FAIL_SCREEN_MISSING; fi
+            {
+              echo "## guide screen on emulator"
+              echo "GATE=$GATE title=$TITLE copy=$COPY tailscale=$STEPS"
+              echo '```'
+              grep -o 'android:text="[^"]\{0,80\}"' /tmp/top.txt | head -12
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "GUIDE_CHECK>>>$GATE<<<"
+            cp /tmp/guide.png /tmp/guide-keep.png 2>/dev/null || true
+      - name: keep screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-screen
+          path: /tmp/guide-keep.png
+          retention-days: 7
