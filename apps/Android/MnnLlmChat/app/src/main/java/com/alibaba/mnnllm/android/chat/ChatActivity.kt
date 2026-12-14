@@ -974,10 +974,60 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * A named safe action: show the exact command in a card first, run it only on his tap, and
+     * bring the output back as data. The card is the confirmation, so a plan of several steps
+     * costs one tap per step and nothing runs ahead of him.
+     */
+    private fun runGgBridge(body: String, source: String) {
+        when (val built = GgBridgeRegistry.parseProposal(body)) {
+            is GgBridgeRegistry.Result.Err ->
+                android.widget.Toast.makeText(this, built.message, android.widget.Toast.LENGTH_LONG).show()
+            is GgBridgeRegistry.Result.Ok -> {
+                val pad = (16 * resources.displayMetrics.density).toInt()
+                val view = android.widget.TextView(this)
+                view.setPadding(pad, pad, pad, pad)
+                view.typeface = android.graphics.Typeface.MONOSPACE
+                view.setTextIsSelectable(true)
+                view.textSize = 13f
+                view.text = GgBridgeRegistry.card(built)
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("تأكيد الأمر الآمن: " + built.action.label)
+                    .setView(view)
+                    .setPositiveButton("شغّل") { _, _ -> startGgBridge(built, source) }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun startGgBridge(built: GgBridgeRegistry.Result.Ok, source: String) {
+        val err = GgBridgeRunner.run(this, built, source) { result ->
+            GgLoop.consumeFreshToolResults(this)
+            lifecycleScope.launch {
+                var waited = 0
+                while (isGenerating && waited < 60) {
+                    kotlinx.coroutines.delay(1000)
+                    waited++
+                }
+                val item = ChatDataItem(ChatViewHolders.USER)
+                item.text = result
+                item.time = dateFormat?.format(Date())
+                handleSendMessage(item)
+            }
+        }
+        if (err != null) {
+            android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            android.widget.Toast.makeText(this, "بيشتغل...", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         GgCmdRunner.buttonHook = { cmd -> runGgCommand(cmd, "gg-button") }
         GgTools.buttonHook = { tool, arg -> runGgTool(tool, arg, "gg-button") }
+        GgBridgeRunner.buttonHook = { body -> runGgBridge(body, "gg-button") }
         GgSpeaker.onDone = {
             if (GgVoice.loop(this) && !isGenerating && !GgCmdRunner.locked(this)) chatInputModule?.listenAgain()
         }
@@ -994,6 +1044,7 @@ class ChatActivity : AppCompatActivity() {
     override fun onDestroy() {
         GgCmdRunner.buttonHook = null
         GgTools.buttonHook = null
+        GgBridgeRunner.buttonHook = null
         GgSpeaker.onDone = null
         saveInterruptedResponseIfNeeded()
         super.onDestroy()
