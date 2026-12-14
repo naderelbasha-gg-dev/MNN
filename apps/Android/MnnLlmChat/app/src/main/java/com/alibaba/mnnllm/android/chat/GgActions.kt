@@ -12,6 +12,7 @@ import com.alibaba.mnnllm.android.main.BrainSetupActivity
 import com.alibaba.mnnllm.android.main.DeviceCheckActivity
 import com.alibaba.mnnllm.android.main.GgApiRunActivity
 import com.alibaba.mnnllm.android.main.GgApisActivity
+import com.alibaba.mnnllm.android.main.GgBridgeActivity
 import com.alibaba.mnnllm.android.main.GgAgentsActivity
 import com.alibaba.mnnllm.android.main.GgMemoryActivity
 import com.alibaba.mnnllm.android.main.GgSecurityActivity
@@ -60,6 +61,7 @@ object GgActions {
     private val TAG_REGEX = Regex("\\[\\[ACTION:([A-Z_]+)]]")
     private val REMEMBER_REGEX = Regex("\\[\\[REMEMBER:([^]=]+)=([^]]+)]]")
     private val CMD_REGEX = Regex("\\[\\[CMD:([^]]+)]]")
+    private val RUN_REGEX = Regex("\\[\\[RUN:([^]]+)]]")
     private val TASK_REGEX = Regex("\\[\\[TASK:([^]]+)]]")
     private val WEB_REGEX = Regex("\\[\\[WEB:([^]]+)]]")
     private val API_REGEX = Regex("\\[\\[API:([^]|]+)\\|([A-Za-z]+)\\|([^]|]*)\\|([^]]*)]]")
@@ -113,6 +115,20 @@ object GgActions {
             .toList()
     }
 
+    /**
+     * Named safe actions. Each one is a separate step with its own card, so a plan of three steps
+     * is three taps, and nothing runs until the matching card is confirmed.
+     */
+    fun parseRun(text: String?): List<String> {
+        if (text.isNullOrEmpty()) return emptyList()
+        return RUN_REGEX.findAll(text)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(3)
+            .toList()
+    }
+
     fun parseRemember(text: String?): List<Pair<String, String>> {
         if (text.isNullOrEmpty()) return emptyList()
         return REMEMBER_REGEX.findAll(text)
@@ -137,7 +153,8 @@ object GgActions {
         return API_REGEX.replace(
             WEB_REGEX.replace(
                 TASK_REGEX.replace(
-                    CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(t0, ""), ""), ""),
+                    RUN_REGEX.replace(
+                        CMD_REGEX.replace(REMEMBER_REGEX.replace(TAG_REGEX.replace(t0, ""), ""), ""), ""),
                     ""),
                 ""),
             "").trim()
@@ -149,6 +166,7 @@ object GgActions {
         val actions = if (loading) emptyList() else parse(text)
         val remembers = if (loading) emptyList() else parseRemember(text)
         val cmds = if (loading) emptyList() else parseCmd(text)
+        val runs = if (loading) emptyList() else parseRun(text)
         val tasks = if (loading) emptyList() else parseTask(text)
         val webs = if (loading) emptyList() else parseWeb(text)
         val apis = if (loading) emptyList() else parseApi(text)
@@ -156,7 +174,8 @@ object GgActions {
         val plain = if (loading) "" else stripTags(text)
         val replyTools = !loading && plain.isNotBlank()
         container.visibility = if (actions.isEmpty() && remembers.isEmpty() && cmds.isEmpty()
-            && tasks.isEmpty() && webs.isEmpty() && apis.isEmpty() && gtools.isEmpty() && !replyTools) View.GONE else View.VISIBLE
+            && runs.isEmpty() && tasks.isEmpty() && webs.isEmpty() && apis.isEmpty()
+            && gtools.isEmpty() && !replyTools) View.GONE else View.VISIBLE
         val ctx = container.context
         for (action in actions) {
             val b = MaterialButton(ctx)
@@ -212,6 +231,39 @@ object GgActions {
                     ctx.startActivity(i)
                 } catch (e: Exception) {
                     Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            container.addView(b)
+        }
+        for ((stepIndex, body) in runs.withIndex()) {
+            val built = GgBridgeRegistry.parseProposal(body)
+            val b = MaterialButton(ctx)
+            b.text = when (built) {
+                is GgBridgeRegistry.Result.Ok ->
+                    if (runs.size > 1) "خطوة ${stepIndex + 1}: ${built.action.label}"
+                    else "راجع وشغّل: ${built.action.label}"
+                is GgBridgeRegistry.Result.Err -> "أمر مرفوض: " + built.message
+            }
+            b.isAllCaps = false
+            b.setBackgroundColor(gold)
+            b.setTextColor(Color.BLACK)
+            if (built is GgBridgeRegistry.Result.Err) {
+                // Nothing to run: the reason is on the button, and it stays disabled.
+                b.isEnabled = false
+            } else {
+                b.setOnClickListener {
+                    val hook = GgBridgeRunner.buttonHook
+                    if (hook != null) {
+                        hook(body)
+                        return@setOnClickListener
+                    }
+                    try {
+                        val i = Intent(ctx, GgBridgeActivity::class.java)
+                        i.putExtra("gg_bridge_body", body)
+                        ctx.startActivity(i)
+                    } catch (e: Exception) {
+                        Toast.makeText(ctx, "Could not open: ${e.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             container.addView(b)
