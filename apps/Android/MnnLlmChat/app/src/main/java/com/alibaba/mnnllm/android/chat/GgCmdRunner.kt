@@ -134,6 +134,8 @@ object GgCmdRunner {
     /** Returns the reason a command must not run, or null when it may. */
     private fun why(c: Context, cmd: String, tokens: List<String>): String? {
         val tool = tokens[0].substringAfterLast('/').lowercase(Locale.US)
+        // A step-up segment could leave the folder the run is pinned to, so it is refused here too.
+        if (tokens.any { GgPathGuard.hasStepUp(it) }) return "المسار فيه .. وده ممنوع. المسارات جوه مجلد GG بس."
         if (tool in shells) return "الأمر ده بيفتح شيل. التنفيذ هنا من غير شيل: اكتب الأمر نفسه."
         val disabled = disabledTools(c).split(",").map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }
         if (tool in disabled) return "الأداة $tool مقفولة من شاشة سجل الأوامر."
