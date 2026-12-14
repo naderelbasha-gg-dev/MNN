@@ -96,6 +96,10 @@
             android:exported="false"
             android:theme="@style/AppTheme" />
         <activity
+            android:name=".main.GgBridgeActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".main.NotesSearchActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
