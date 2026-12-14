@@ -73,6 +73,7 @@ class CoreHomeActivity : AppCompatActivity() {
         btn("Chat", true) { startActivity(Intent(this, MainActivity::class.java)) }
         btn("تحميل الموديل", true) { startActivity(Intent(this, BrainSetupActivity::class.java)) }
         btn("الإعدادات", false) { startActivity(Intent(this, com.alibaba.mnnllm.android.mainsettings.MainSettingsActivity::class.java)) }
+        btn("الأوامر الآمنة", false) { startActivity(Intent(this, GgBridgeActivity::class.java)) }
         btn("المزيد", false) { startActivity(Intent(this, GgMoreActivity::class.java)) }
 
         val scroll = ScrollView(this)
